@@ -9,6 +9,7 @@ alwaysApply: false
 CI, build, release e ambientes deste app (Ionic/Angular/Capacitor). Infra da API fica no outro repo.
 
 - Nunca commitar segredos. Usar `.env.example` e secrets do CI.
-- Builds e logs não podem vazar mensagens nem material de chave.
+- Conteúdo, plaintext, chaves privadas e metadados desnecessários nunca vão para logs, analytics, telemetria, crash reports, payloads de push, backups não cifrados ou armazenamento inseguro (`localStorage`, cache do WebView).
+- Push (se o pipeline/configurar): só identificador opaco ou sem payload; nunca conteúdo, remetente ou id de conversa.
 - PRs de pipeline/config separados de PRs de feature.
 - Branches a partir de `master`; só o Gustavo faz merge.

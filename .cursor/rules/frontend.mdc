@@ -9,10 +9,12 @@ alwaysApply: false
 Dono de `my-private-chat-app`. Stack: Ionic + Angular + Capacitor.
 
 - Implementar UI, navegação, cliente HTTPS/WebSocket e a cifragem/decifragem **no aparelho**.
-- Chaves privadas nunca saem do aparelho; não enviar plaintext à API.
-- Sem texto puro de mensagens, chaves ou segredos em logs, analytics, telemetria ou crash reports.
+- **Cripto caseira vedada.** Só biblioteca estabelecida e auditada, depois do ADR.
+- Chaves privadas só no Keychain (iOS) / Keystore (Android), nunca em `localStorage`, Preferences ou arquivo em claro. Não enviar plaintext à API.
+- Conteúdo, plaintext, chaves privadas e metadados desnecessários nunca vão para logs, analytics, telemetria, crash reports, payloads de push, backups não cifrados ou armazenamento inseguro (`localStorage`, cache do WebView).
+- Push: só identificador opaco ou sem payload; nunca conteúdo, remetente ou id de conversa.
 - Sem grupos na v1 (só 1:1).
-- Não inventar protocolo cripto, pré-chaves/dispositivos ou retenção: aguardar o ADR correspondente. Código que não depende segue normalmente.
+- Não inventar protocolo cripto, pré-chaves/dispositivos, retenção, auth, verificação, rotação, backup de chaves ou LGPD: aguardar o ADR correspondente. Código que não depende segue normalmente.
 - PRs de código incluem testes.
 - Mudanças de API pedem coordenação com o MPC Backend no repo `my-private-chat-api`.
 - PRs pequenos; Conventional Commits; ninguém além do Gustavo faz merge.

@@ -12,8 +12,11 @@ Checklist mínimo neste repo:
 - PR pequeno e focado? Conventional Commit? Branch a partir de `master`?
 - PR de código inclui testes?
 - Nada de segredos, `.env`, chaves ou tokens?
-- Sem texto puro de mensagens, chaves ou segredos em logs, analytics, telemetria ou crash reports?
-- Cifra/decifra só no aparelho? Chave privada não vaza?
+- Conteúdo, plaintext, chaves privadas e metadados desnecessários nunca vão para logs, analytics, telemetria, crash reports, payloads de push, backups não cifrados ou armazenamento inseguro (`localStorage`, cache do WebView)?
+- Chaves privadas só no Keychain/Keystore — nunca `localStorage`, Preferences ou arquivo em claro?
+- Push só com identificador opaco ou sem payload (nunca conteúdo, remetente ou id de conversa)?
+- Sem cripto caseira?
+- Cifra/decifra só no aparelho?
 - Design de crypto/auth/metadados teve o MPC Security?
 - Código que depende de ADR pendente está esperando a decisão? Código independente pode seguir.
 - Decisão grande deveria ser ADR em `docs/decisions/NNNN-titulo-em-kebab.md` em vez de ir misturada no código?

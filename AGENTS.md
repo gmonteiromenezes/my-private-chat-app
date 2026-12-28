@@ -13,11 +13,11 @@ Público inicial: uso pessoal e de amigos. v1: **apenas chat 1:1** (sem grupos).
    |                                   |
    | cifra / decifra                   | armazena ciphertext
    | chaves privadas                   | metadados mínimos
-   | nunca saem daqui                  | nunca lê plaintext
+   | Keychain / Keystore               | nunca lê plaintext
 ```
 
 - Cifragem e decifragem acontecem **somente no aparelho**.
-- Chaves privadas **nunca** saem do aparelho.
+- Chaves privadas **nunca** saem do aparelho. Só no Keychain (iOS) / Keystore (Android), nunca em `localStorage`, Preferences ou arquivo em claro.
 - O servidor transporta e persiste ciphertext; não recebe material de chave privada.
 
 ## Decisões já tomadas
@@ -32,11 +32,16 @@ Público inicial: uso pessoal e de amigos. v1: **apenas chat 1:1** (sem grupos).
 
 ## Decisões pendentes
 
-Ainda sem ADR. Cada uma entra em PR próprio, com o MPC Security — **não escolher** nestes docs:
+Ainda sem ADR. Lista **única**, idêntica à da API. Cada item entra em PR próprio, com o MPC Security — **não escolher** nestes docs:
 
-- **Protocolo/biblioteca de criptografia**
-- **Modelo de pré-chaves e dispositivos**
-- **Política de retenção** (ex.: apagar após entrega)
+- **Protocolo/biblioteca de criptografia** — só biblioteca estabelecida e auditada; cripto caseira vedada.
+- **Modelo de pré-chaves e vínculo de dispositivos**
+- **Política de retenção** — incluindo o que conta como "entregue" com vários dispositivos e o prazo de backups
+- **Autenticação e sessões**
+- **Verificação de contatos**
+- **Rotação de chaves**
+- **Backup de chaves**
+- **LGPD**
 
 ## Quem é dono de quê
 
@@ -64,4 +69,5 @@ Ainda sem ADR. Cada uma entra em PR próprio, com o MPC Security — **não esco
 - O MPC Reviewer revisa cada PR uma vez quando o autor marcar como pronto.
 - O MPC Security participa de qualquer design que toque criptografia, chaves, autenticação ou metadados.
 - Repo público: **nunca** commitar segredos, chaves, tokens ou `.env`. Usar `.env.example`.
-- **Nunca** enviar texto puro de mensagens, chaves ou segredos para logs, analytics, telemetria ou crash reports.
+- Conteúdo, plaintext, chaves privadas e metadados desnecessários **nunca** vão para logs, analytics, telemetria, crash reports, payloads de push, backups não cifrados ou armazenamento inseguro (`localStorage`, cache do WebView).
+- Push: só identificador opaco ou sem payload; nunca conteúdo, remetente ou id de conversa.

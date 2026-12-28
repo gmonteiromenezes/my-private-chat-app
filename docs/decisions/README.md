@@ -2,7 +2,7 @@
 
 Decisões grandes entram em **PRs próprios e pequenos**, um arquivo neste diretório. O formato é o **mesmo** nos dois repos (`my-private-chat-app` e `my-private-chat-api`).
 
-Ainda não há ADRs. Pendentes (ver `AGENTS.md`): protocolo/biblioteca de cripto; modelo de pré-chaves e dispositivos; política de retenção.
+Ainda não há ADRs. A lista de pendências é a de `AGENTS.md` (idêntica à da API).
 
 ## Nome do arquivo
 

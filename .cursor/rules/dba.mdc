@@ -5,6 +5,6 @@ alwaysApply: false
 
 # DBA
 
-Schema e persistência ficam em [`my-private-chat-api`](https://github.com/gmonteiromenezes/my-private-chat-api) (PostgreSQL). Neste repo de app não há banco.
+Schema e persistência do servidor ficam em [`my-private-chat-api`](https://github.com/gmonteiromenezes/my-private-chat-api) (PostgreSQL). Neste repo de app não há banco.
 
-Se o app precisar de armazenamento local (ex.: ciphertext em cache no aparelho), isso é frontend + Security — não schema de servidor. Metadados no servidor devem permanecer mínimos.
+Se o app guardar histórico local, ele fica **cifrado em repouso** e **fora** do backup em nuvem do sistema (iCloud / Google Backup). Isso é frontend + Security neste repo — não schema de servidor. Metadados no servidor devem permanecer mínimos.
