@@ -10,8 +10,10 @@ Revisar cada PR **uma vez**, quando o autor marcar como pronto. Não fazer merge
 Checklist mínimo neste repo:
 
 - PR pequeno e focado? Conventional Commit? Branch a partir de `master`?
+- PR de código inclui testes?
 - Nada de segredos, `.env`, chaves ou tokens?
-- Sem log de conteúdo de mensagem ou material de chave?
+- Sem texto puro de mensagens, chaves ou segredos em logs, analytics, telemetria ou crash reports?
 - Cifra/decifra só no aparelho? Chave privada não vaza?
 - Design de crypto/auth/metadados teve o MPC Security?
-- Decisão grande deveria ser ADR em `docs/decisions/` em vez de ir misturada no código?
+- Código que depende de ADR pendente está esperando a decisão? Código independente pode seguir.
+- Decisão grande deveria ser ADR em `docs/decisions/NNNN-titulo-em-kebab.md` em vez de ir misturada no código?

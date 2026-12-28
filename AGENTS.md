@@ -32,9 +32,11 @@ Público inicial: uso pessoal e de amigos. v1: **apenas chat 1:1** (sem grupos).
 
 ## Decisões pendentes
 
-- **Protocolo/biblioteca de criptografia:** ainda não definido. Será escolhido em um PR de decisão separado, com o MPC Security. Não escolher aqui.
+Ainda sem ADR. Cada uma entra em PR próprio, com o MPC Security — **não escolher** nestes docs:
 
-Outras decisões grandes (auth, modelo de identidade, retenção de metadados, etc.) também entram como ADRs — ver abaixo.
+- **Protocolo/biblioteca de criptografia**
+- **Modelo de pré-chaves e dispositivos**
+- **Política de retenção** (ex.: apagar após entrega)
 
 ## Quem é dono de quê
 
@@ -53,11 +55,13 @@ Outras decisões grandes (auth, modelo de identidade, retenção de metadados, e
 ## Convenções
 
 - **PRs pequenos e focados.** Um assunto por PR.
-- **Decisões grandes** em PRs próprios, como ADRs em `docs/decisions/NNNN-titulo.md`. Docs de decisão não bloqueiam PRs de código.
-- **Conventional Commits** (`feat:`, `fix:`, `docs:`, `chore:`, …).
+- PRs de código **incluem testes**.
+- **Decisões grandes** em PRs próprios, como ADRs em `docs/decisions/NNNN-titulo-em-kebab.md`.
+- Código que depende de uma decisão pendente **espera** o ADR correspondente; código que **não** depende segue normalmente.
+- **Conventional Commits** (`feat:`, `fix:`, `docs:`, `chore:`, `test:`, …).
 - Branches a partir de `master`.
 - **Ninguém faz merge além do Gustavo.**
 - O MPC Reviewer revisa cada PR uma vez quando o autor marcar como pronto.
 - O MPC Security participa de qualquer design que toque criptografia, chaves, autenticação ou metadados.
 - Repo público: **nunca** commitar segredos, chaves, tokens ou `.env`. Usar `.env.example`.
-- **Nunca** logar conteúdo de mensagens nem material de chave.
+- **Nunca** enviar texto puro de mensagens, chaves ou segredos para logs, analytics, telemetria ou crash reports.

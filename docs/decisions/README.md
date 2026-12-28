@@ -1,19 +1,49 @@
 # Decisões de arquitetura (ADRs)
 
-Decisões grandes entram em **PRs próprios**, como arquivos neste diretório. Assim, discussão de design não bloqueia PRs de código.
+Decisões grandes entram em **PRs próprios e pequenos**, um arquivo neste diretório. O formato é o **mesmo** nos dois repos (`my-private-chat-app` e `my-private-chat-api`).
 
-Ainda não há ADRs. O protocolo/biblioteca de criptografia é a primeira decisão pendente e deve nascer aqui, com o MPC Security.
+Ainda não há ADRs. Pendentes (ver `AGENTS.md`): protocolo/biblioteca de cripto; modelo de pré-chaves e dispositivos; política de retenção.
 
 ## Nome do arquivo
 
-`NNNN-titulo-curto.md` — número sequencial com 4 dígitos e slug em kebab-case.
+`NNNN-titulo-em-kebab.md` — número sequencial com 4 dígitos e slug em kebab-case.
 
 Exemplo: `0001-protocolo-e2e.md`
 
-## Conteúdo mínimo
+## Seções obrigatórias
 
-- **Título**
-- **Status:** proposta | aceita | substituída
-- **Contexto:** o problema e as restrições
-- **Decisão:** o que foi escolhido (e o que foi rejeitado, se útil)
-- **Consequências:** o que passa a valer no código e nos PRs seguintes
+```markdown
+# Título
+
+## Status
+
+Proposto | Aceito | Substituído por NNNN
+
+## Data
+
+AAAA-MM-DD
+
+## Contexto
+
+O problema e as restrições.
+
+## Decisão
+
+O que foi escolhido (e o que foi recusado, se útil).
+
+## Consequências
+
+O que passa a valer no código e nos PRs seguintes.
+
+## Envolvidos
+
+Papéis que participaram. MPC Security é obrigatório se a decisão tocar criptografia, chaves, autenticação ou metadados.
+```
+
+`Status`: `Proposto`, `Aceito` ou `Substituído por NNNN` (número do ADR que substitui).
+
+## Regras
+
+- Cada ADR em PR próprio e pequeno. Sem implementação no mesmo PR.
+- Um ADR pendente **não** bloqueia código que não depende dele.
+- Código que depende da decisão espera o ADR correspondente.

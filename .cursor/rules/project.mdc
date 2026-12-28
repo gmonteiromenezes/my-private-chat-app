@@ -6,9 +6,10 @@ alwaysApply: true
 # Projeto (regras gerais)
 
 - Chat 1:1 com E2E: o servidor nunca lê mensagens; cifra/decifra só no aparelho; chaves privadas nunca saem do aparelho.
-- Metadados minimizados. Nunca logar conteúdo de mensagens nem material de chave.
+- Metadados minimizados. Nunca enviar texto puro de mensagens, chaves ou segredos para logs, analytics, telemetria ou crash reports.
 - Repo público: nunca commitar segredos, chaves, tokens ou `.env`. Usar `.env.example`.
-- PRs pequenos e focados. Conventional Commits. Branches a partir de `master`.
+- PRs pequenos e focados. PRs de código incluem testes. Conventional Commits. Branches a partir de `master`.
 - Só o Gustavo Menezes faz merge. MPC Reviewer revisa cada PR uma vez quando estiver pronto.
-- Protocolo/biblioteca de criptografia ainda não definido — não escolher; esperar o ADR com o MPC Security.
-- Decisões grandes: ADR em `docs/decisions/NNNN-titulo.md`, PR próprio.
+- Protocolo/biblioteca de cripto, pré-chaves/dispositivos e retenção ainda sem ADR — não escolher.
+- Código que depende de uma decisão pendente espera o ADR; código que não depende segue normalmente.
+- Decisões grandes: ADR em `docs/decisions/NNNN-titulo-em-kebab.md`, PR próprio.
