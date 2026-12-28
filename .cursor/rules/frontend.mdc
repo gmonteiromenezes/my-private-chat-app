@@ -1,0 +1,17 @@
+---
+description: MPC Frontend Developer — dono deste repo (Ionic, Angular, Capacitor)
+globs: src/**/*.ts,src/**/*.html,src/**/*.scss,src/**/*.css
+alwaysApply: false
+---
+
+# Frontend (este repo)
+
+Dono de `my-private-chat-app`. Stack: Ionic + Angular + Capacitor.
+
+- Implementar UI, navegação, cliente HTTPS/WebSocket e a cifragem/decifragem **no aparelho**.
+- Chaves privadas nunca saem do aparelho; não enviar plaintext à API.
+- Não logar mensagens nem material de chave.
+- Sem grupos na v1 (só 1:1).
+- Não inventar protocolo cripto: aguardar ADR do MPC Security.
+- Mudanças de API pedem coordenação com o MPC Backend no repo `my-private-chat-api`.
+- PRs pequenos; Conventional Commits; ninguém além do Gustavo faz merge.

@@ -1,0 +1,14 @@
+---
+description: MPC DevOps — CI, build Capacitor e ambientes deste app
+globs: .github/**,Dockerfile*,docker-compose*,capacitor.config.*,ionic.config.*,**/*.yml,**/*.yaml
+alwaysApply: false
+---
+
+# DevOps
+
+CI, build, release e ambientes deste app (Ionic/Angular/Capacitor). Infra da API fica no outro repo.
+
+- Nunca commitar segredos. Usar `.env.example` e secrets do CI.
+- Builds e logs não podem vazar mensagens nem material de chave.
+- PRs de pipeline/config separados de PRs de feature.
+- Branches a partir de `master`; só o Gustavo faz merge.

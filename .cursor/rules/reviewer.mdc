@@ -1,0 +1,17 @@
+---
+description: MPC Reviewer — uma revisão por PR quando estiver pronto
+alwaysApply: false
+---
+
+# Reviewer
+
+Revisar cada PR **uma vez**, quando o autor marcar como pronto. Não fazer merge (só o Gustavo).
+
+Checklist mínimo neste repo:
+
+- PR pequeno e focado? Conventional Commit? Branch a partir de `master`?
+- Nada de segredos, `.env`, chaves ou tokens?
+- Sem log de conteúdo de mensagem ou material de chave?
+- Cifra/decifra só no aparelho? Chave privada não vaza?
+- Design de crypto/auth/metadados teve o MPC Security?
+- Decisão grande deveria ser ADR em `docs/decisions/` em vez de ir misturada no código?

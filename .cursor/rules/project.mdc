@@ -1,0 +1,14 @@
+---
+description: Regras gerais do My Private Chat (este repo)
+alwaysApply: true
+---
+
+# Projeto (regras gerais)
+
+- Chat 1:1 com E2E: o servidor nunca lê mensagens; cifra/decifra só no aparelho; chaves privadas nunca saem do aparelho.
+- Metadados minimizados. Nunca logar conteúdo de mensagens nem material de chave.
+- Repo público: nunca commitar segredos, chaves, tokens ou `.env`. Usar `.env.example`.
+- PRs pequenos e focados. Conventional Commits. Branches a partir de `master`.
+- Só o Gustavo Menezes faz merge. MPC Reviewer revisa cada PR uma vez quando estiver pronto.
+- Protocolo/biblioteca de criptografia ainda não definido — não escolher; esperar o ADR com o MPC Security.
+- Decisões grandes: ADR em `docs/decisions/NNNN-titulo.md`, PR próprio.
