@@ -7,6 +7,16 @@ CRATE="$ROOT/native/mpc-olm"
 JNI="$ROOT/plugins/mpc-olm/android/src/main/jniLibs"
 API_LEVEL="${ANDROID_API_LEVEL:-26}"
 
+# OpenSSL vendored (sqlcipher) precisa de perl e make.
+if ! command -v perl >/dev/null 2>&1; then
+  echo "Instale perl para compilar o OpenSSL vendored do SQLCipher." >&2
+  exit 1
+fi
+if ! command -v make >/dev/null 2>&1; then
+  echo "Instale make para compilar o OpenSSL vendored do SQLCipher." >&2
+  exit 1
+fi
+
 if ! command -v cargo-ndk >/dev/null 2>&1; then
   echo "Instale cargo-ndk: cargo install cargo-ndk --locked" >&2
   exit 1

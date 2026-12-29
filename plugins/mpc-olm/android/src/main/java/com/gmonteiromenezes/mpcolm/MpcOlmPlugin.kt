@@ -9,6 +9,7 @@ import uniffi.mpc_olm.OlmException
 import uniffi.mpc_olm.RoundtripResult
 import uniffi.mpc_olm.StoreException
 import uniffi.mpc_olm.runLocalRoundtrip as uniffiRunLocalRoundtrip
+import java.io.File
 
 @CapacitorPlugin(name = "MpcOlm")
 class MpcOlmPlugin : Plugin() {
@@ -19,13 +20,22 @@ class MpcOlmPlugin : Plugin() {
             return
         }
         val payload = try {
-            toJson(uniffiRunLocalRoundtrip(KeystoreStore(context)))
+            val dir = probeDirectory()
+            toJson(uniffiRunLocalRoundtrip(KeystoreVault(context), dir.absolutePath))
         } catch (error: Exception) {
             failure(codeFrom(error))
         } catch (_error: LinkageError) {
             failure("native_failed")
         }
         call.resolve(payload)
+    }
+
+    private fun probeDirectory(): File {
+        val dir = File(context.noBackupFilesDir, "mpc-olm-probe")
+        if (!dir.exists() && !dir.mkdirs()) {
+            throw StoreException.WriteFailed()
+        }
+        return dir
     }
 
     private fun toJson(result: RoundtripResult): JSObject {
@@ -74,6 +84,10 @@ class MpcOlmPlugin : Plugin() {
             is OlmException.Replay -> "replay"
             is OlmException.MalformedKey -> "malformed_key"
             is OlmException.Busy -> "busy"
+            is OlmException.Expired -> "expired"
+            is OlmException.MissingDbKey -> "missing_db_key"
+            is OlmException.CipherVersion -> "cipher_version"
+            is OlmException.WrongDbKey -> "wrong_db_key"
             is StoreException -> "store"
             else -> "native_failed"
         }

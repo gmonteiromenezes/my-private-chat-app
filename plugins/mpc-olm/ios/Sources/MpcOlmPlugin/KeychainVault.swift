@@ -1,24 +1,72 @@
 import Foundation
 import Security
 
-/// Keychain-backed `SecureStore` for the Olm probe.
+/// Keychain vault for the SQLCipher key and the vodozemac pickle key only.
 /// Accessibility is `kSecAttrAccessibleWhenUnlockedThisDeviceOnly` (not in backups).
-final class KeychainStore: SecureStore {
+final class KeychainVault: KeyVault {
     private let service = "com.gmonteiromenezes.myprivatechat.olm.probe"
+    private let dbKeyAccount = "olm.probe.db_key"
+    private let pickleKeyAccount = "olm.probe.pickle_key"
+    private let keyLength = 32
 
-    func put(key: String, value: String) throws {
-        guard var data = value.data(using: .utf8) else {
+    func getOrCreateDbKey() throws -> Data {
+        try getOrCreate(account: dbKeyAccount)
+    }
+
+    func getOrCreatePickleKey() throws -> Data {
+        try getOrCreate(account: pickleKeyAccount)
+    }
+
+    func wipe() throws {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service
+        ]
+        let status = SecItemDelete(query as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else {
+            throw StoreError.DeleteFailed
+        }
+    }
+
+    private func getOrCreate(account: String) throws -> Data {
+        if let existing = try get(account: account) {
+            return existing
+        }
+        var key = try randomKey()
+        defer { key.resetBytes(in: 0..<key.count) }
+        do {
+            try put(account: account, value: key)
+        } catch {
+            if let raced = try get(account: account) {
+                return raced
+            }
+            throw error
+        }
+        return Data(key)
+    }
+
+    private func randomKey() throws -> Data {
+        var bytes = Data(count: keyLength)
+        let status = bytes.withUnsafeMutableBytes { raw in
+            guard let base = raw.baseAddress else {
+                return errSecParam
+            }
+            return SecRandomCopyBytes(kSecRandomDefault, keyLength, base)
+        }
+        guard status == errSecSuccess else {
             throw StoreError.WriteFailed
         }
-        defer { data.resetBytes(in: 0..<data.count) }
+        return bytes
+    }
 
+    private func put(account: String, value: Data) throws {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
-            kSecAttrAccount as String: key
+            kSecAttrAccount as String: account
         ]
         let attributes: [String: Any] = [
-            kSecValueData as String: data,
+            kSecValueData as String: value,
             kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
             kSecAttrSynchronizable as String: false
         ]
@@ -45,11 +93,11 @@ final class KeychainStore: SecureStore {
         throw StoreError.WriteFailed
     }
 
-    func get(key: String) throws -> String? {
+    private func get(account: String) throws -> Data? {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
-            kSecAttrAccount as String: key,
+            kSecAttrAccount as String: account,
             kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne
         ]
@@ -62,32 +110,6 @@ final class KeychainStore: SecureStore {
             throw StoreError.ReadFailed
         }
         defer { data.resetBytes(in: 0..<data.count) }
-        guard let value = String(data: data, encoding: .utf8) else {
-            throw StoreError.ReadFailed
-        }
-        return value
-    }
-
-    func delete(key: String) throws {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: key
-        ]
-        let status = SecItemDelete(query as CFDictionary)
-        guard status == errSecSuccess || status == errSecItemNotFound else {
-            throw StoreError.DeleteFailed
-        }
-    }
-
-    func reset() throws {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service
-        ]
-        let status = SecItemDelete(query as CFDictionary)
-        guard status == errSecSuccess || status == errSecItemNotFound else {
-            throw StoreError.DeleteFailed
-        }
+        return Data(data)
     }
 }

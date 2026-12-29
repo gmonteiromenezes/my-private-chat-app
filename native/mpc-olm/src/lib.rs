@@ -1,17 +1,23 @@
 //! Olm v1 via vodozemac, exposed to Swift/Kotlin through UniFFI.
 //!
-//! Private keys, pickles and plaintext stay on the native side. Error variants
-//! are opaque codes; they never include keys, pickles or message content.
+//! Private keys, pickles and plaintext stay on the native side. Encrypted
+//! pickles and protocol state live in SQLCipher; Keychain/Keystore hold only
+//! the database key and the pickle key. Error variants are opaque codes.
 
 uniffi::setup_scaffolding!();
 
+mod store;
+
+use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::Instant;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Map, Value};
 use vodozemac::olm::{Account, AccountPickle, OlmMessage, Session, SessionConfig, SessionPickle};
 use vodozemac::{Curve25519PublicKey, Ed25519PublicKey, Ed25519Signature};
 use zeroize::{Zeroize, Zeroizing};
+
+use store::{CipherStore, PersistOp, StoredSession};
 
 const PICKLE_KEY_LEN: usize = 32;
 const OTK_COUNT: u32 = 5;
@@ -24,22 +30,6 @@ const VALID_UNTIL_NONE: &str = "0";
 
 const ACCOUNT_ALICE: &str = "alice";
 const ACCOUNT_BOB: &str = "bob";
-
-const STORE_PICKLE_KEY: &str = "olm.probe.pickle_key";
-const STORE_ALICE_ACCOUNT: &str = "olm.probe.alice.account";
-const STORE_BOB_ACCOUNT: &str = "olm.probe.bob.account";
-const STORE_ALICE_SESSION: &str = "olm.probe.alice.session";
-const STORE_BOB_SESSION: &str = "olm.probe.bob.session";
-const STORE_SEEN_SESSIONS: &str = "olm.probe.seen_sessions";
-
-const STORE_KEYS: [&str; 6] = [
-    STORE_PICKLE_KEY,
-    STORE_ALICE_ACCOUNT,
-    STORE_BOB_ACCOUNT,
-    STORE_ALICE_SESSION,
-    STORE_BOB_SESSION,
-    STORE_SEEN_SESSIONS,
-];
 
 const PROBE_A1: &[u8] = b"mpc.probe.a1";
 const PROBE_B1: &[u8] = b"mpc.probe.b1";
@@ -87,6 +77,14 @@ pub enum OlmError {
     MalformedKey,
     #[error("busy")]
     Busy,
+    #[error("expired")]
+    Expired,
+    #[error("missing_db_key")]
+    MissingDbKey,
+    #[error("cipher_version")]
+    CipherVersion,
+    #[error("wrong_db_key")]
+    WrongDbKey,
 }
 
 /// Opaque store failure. Never include the key name's value payload.
@@ -100,58 +98,67 @@ pub enum StoreError {
     DeleteFailed,
 }
 
-/// Persistence backend implemented in Swift (Keychain) and Kotlin (Keystore).
-/// Also implemented in Rust for tests (`MemorySecureStore`).
+/// Native vault: only the SQLCipher key and the pickle key.
+/// Implemented in Swift (Keychain) and Kotlin (Keystore wrap).
 #[uniffi::export(rust, foreign)]
-pub trait SecureStore: Send + Sync {
-    fn put(&self, key: String, value: String) -> Result<(), StoreError>;
-    fn get(&self, key: String) -> Result<Option<String>, StoreError>;
-    fn delete(&self, key: String) -> Result<(), StoreError>;
-    /// Wipe this backend (probe entries and, on Android, the wrapping key).
-    fn reset(&self) -> Result<(), StoreError>;
+pub trait KeyVault: Send + Sync {
+    fn get_or_create_db_key(&self) -> Result<Vec<u8>, StoreError>;
+    fn get_or_create_pickle_key(&self) -> Result<Vec<u8>, StoreError>;
+    fn wipe(&self) -> Result<(), StoreError>;
 }
 
-/// In-memory store for unit tests and as a UniFFI object if a native host
-/// wants a throwaway backend. Never used by the Capacitor plugin on device.
+/// In-memory vault for unit tests. Never used by the Capacitor plugin.
 #[derive(uniffi::Object)]
-pub struct MemorySecureStore {
-    inner: Mutex<std::collections::HashMap<String, String>>,
+pub struct MemoryKeyVault {
+    db_key: Mutex<Option<Vec<u8>>>,
+    pickle_key: Mutex<Option<Vec<u8>>>,
 }
 
 #[uniffi::export]
-impl MemorySecureStore {
+impl MemoryKeyVault {
     #[uniffi::constructor]
     pub fn new() -> Arc<Self> {
         Arc::new(Self {
-            inner: Mutex::new(std::collections::HashMap::new()),
+            db_key: Mutex::new(None),
+            pickle_key: Mutex::new(None),
         })
     }
 }
 
 #[uniffi::export]
-impl SecureStore for MemorySecureStore {
-    fn put(&self, key: String, value: String) -> Result<(), StoreError> {
-        let mut map = self.inner.lock().map_err(|_| StoreError::WriteFailed)?;
-        map.insert(key, value);
-        Ok(())
+impl KeyVault for MemoryKeyVault {
+    fn get_or_create_db_key(&self) -> Result<Vec<u8>, StoreError> {
+        get_or_create_slot(&self.db_key)
     }
 
-    fn get(&self, key: String) -> Result<Option<String>, StoreError> {
-        let map = self.inner.lock().map_err(|_| StoreError::ReadFailed)?;
-        Ok(map.get(&key).cloned())
+    fn get_or_create_pickle_key(&self) -> Result<Vec<u8>, StoreError> {
+        get_or_create_slot(&self.pickle_key)
     }
 
-    fn delete(&self, key: String) -> Result<(), StoreError> {
-        let mut map = self.inner.lock().map_err(|_| StoreError::DeleteFailed)?;
-        map.remove(&key);
+    fn wipe(&self) -> Result<(), StoreError> {
+        wipe_slot(&self.db_key)?;
+        wipe_slot(&self.pickle_key)?;
         Ok(())
     }
+}
 
-    fn reset(&self) -> Result<(), StoreError> {
-        let mut map = self.inner.lock().map_err(|_| StoreError::DeleteFailed)?;
-        map.clear();
-        Ok(())
+fn get_or_create_slot(slot: &Mutex<Option<Vec<u8>>>) -> Result<Vec<u8>, StoreError> {
+    let mut guard = slot.lock().map_err(|_| StoreError::ReadFailed)?;
+    if let Some(existing) = guard.as_ref() {
+        return Ok(existing.clone());
     }
+    let generated = generate_pickle_key().map_err(|_| StoreError::WriteFailed)?;
+    let bytes = generated.to_vec();
+    *guard = Some(bytes.clone());
+    Ok(bytes)
+}
+
+fn wipe_slot(slot: &Mutex<Option<Vec<u8>>>) -> Result<(), StoreError> {
+    let mut guard = slot.lock().map_err(|_| StoreError::DeleteFailed)?;
+    if let Some(mut key) = guard.take() {
+        key.zeroize();
+    }
+    Ok(())
 }
 
 /// Public stats for the debug UI. No keys, pickles or plaintext.
@@ -183,63 +190,31 @@ fn roundtrip_lock() -> &'static Mutex<()> {
     LOCK.get_or_init(|| Mutex::new(()))
 }
 
-fn wipe_probe_keys(store: &dyn SecureStore) -> Result<(), OlmError> {
-    let mut failed = false;
-    for key in STORE_KEYS {
-        if store.delete(key.to_string()).is_err() {
-            failed = true;
-        }
-    }
-    if store.reset().is_err() {
-        failed = true;
-    }
-    if failed {
-        Err(OlmError::Store)
-    } else {
-        Ok(())
-    }
-}
-
 fn generate_pickle_key() -> Result<Zeroizing<[u8; PICKLE_KEY_LEN]>, OlmError> {
     let mut key = Zeroizing::new([0u8; PICKLE_KEY_LEN]);
     getrandom::fill(&mut *key).map_err(|_| OlmError::Rng)?;
     Ok(key)
 }
 
-fn pickle_key_to_hex(key: &[u8; PICKLE_KEY_LEN]) -> String {
-    let mut hex = String::with_capacity(PICKLE_KEY_LEN * 2);
-    for byte in key {
-        hex.push(HEX_LOWER[(byte >> 4) as usize]);
-        hex.push(HEX_LOWER[(byte & 0x0f) as usize]);
+fn key32(
+    mut bytes: Vec<u8>,
+    on_bad: OlmError,
+) -> Result<Zeroizing<[u8; PICKLE_KEY_LEN]>, OlmError> {
+    if bytes.len() != PICKLE_KEY_LEN {
+        bytes.zeroize();
+        return Err(on_bad);
     }
-    hex
-}
-
-const HEX_LOWER: [char; 16] = [
-    '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f',
-];
-
-fn parse_pickle_key_hex(hex: &str) -> Result<Zeroizing<[u8; PICKLE_KEY_LEN]>, OlmError> {
-    if hex.len() != PICKLE_KEY_LEN * 2 {
-        return Err(OlmError::InvalidPickleKey);
-    }
-    let bytes = hex.as_bytes();
     let mut out = Zeroizing::new([0u8; PICKLE_KEY_LEN]);
-    for i in 0..PICKLE_KEY_LEN {
-        let hi = hex_nibble(bytes[i * 2])?;
-        let lo = hex_nibble(bytes[i * 2 + 1])?;
-        out[i] = (hi << 4) | lo;
-    }
+    out.copy_from_slice(&bytes);
+    bytes.zeroize();
     Ok(out)
 }
 
-fn hex_nibble(b: u8) -> Result<u8, OlmError> {
-    match b {
-        b'0'..=b'9' => Ok(b - b'0'),
-        b'a'..=b'f' => Ok(b - b'a' + 10),
-        b'A'..=b'F' => Ok(b - b'A' + 10),
-        _ => Err(OlmError::InvalidPickleKey),
-    }
+fn unix_now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 type JsonObject = Map<String, Value>;
@@ -342,6 +317,24 @@ fn publish_prekey(
     key: Curve25519PublicKey,
     record_type: &str,
 ) -> Result<String, OlmError> {
+    publish_prekey_until(
+        account,
+        account_id,
+        key_id,
+        key,
+        record_type,
+        VALID_UNTIL_NONE,
+    )
+}
+
+fn publish_prekey_until(
+    account: &Account,
+    account_id: &str,
+    key_id: &str,
+    key: Curve25519PublicKey,
+    record_type: &str,
+    valid_until: &str,
+) -> Result<String, OlmError> {
     let mut obj = Map::new();
     obj.insert("account_id".to_string(), json_string(account_id));
     obj.insert(
@@ -359,8 +352,20 @@ fn publish_prekey(
         json_string(PROTOCOL_VERSION),
     );
     obj.insert("type".to_string(), json_string(record_type));
-    obj.insert("valid_until".to_string(), json_string(VALID_UNTIL_NONE));
+    obj.insert("valid_until".to_string(), json_string(valid_until));
     sign_record(account, obj)
+}
+
+fn check_valid_until(raw: &str, now_unix: u64) -> Result<(), OlmError> {
+    if raw == VALID_UNTIL_NONE {
+        return Ok(());
+    }
+    let until = raw.parse::<u64>().map_err(|_| OlmError::Expired)?;
+    if until <= now_unix {
+        Err(OlmError::Expired)
+    } else {
+        Ok(())
+    }
 }
 
 fn verify_identity(record: &str, expected_account_id: &str) -> Result<PinnedIdentity, OlmError> {
@@ -390,6 +395,15 @@ fn verify_prekey(
     pin: &PinnedIdentity,
     expected_type: &str,
 ) -> Result<SignedPreKey, OlmError> {
+    verify_prekey_at(record, pin, expected_type, unix_now())
+}
+
+fn verify_prekey_at(
+    record: &str,
+    pin: &PinnedIdentity,
+    expected_type: &str,
+    now_unix: u64,
+) -> Result<SignedPreKey, OlmError> {
     let (obj, signatures) = strip_signatures(record)?;
     if field_str(&obj, "type")? != expected_type {
         return Err(OlmError::IdentityMismatch);
@@ -407,9 +421,9 @@ fn verify_prekey(
         return Err(OlmError::IdentityMismatch);
     }
     verify_record_signature(&obj, &signatures, ed25519)?;
+    check_valid_until(field_str(&obj, "valid_until")?, now_unix)?;
     let key = parse_curve25519(field_str(&obj, "key")?)?;
     let _key_id = field_str(&obj, "key_id")?;
-    let _valid_until = field_str(&obj, "valid_until")?;
     Ok(SignedPreKey { key })
 }
 
@@ -519,59 +533,6 @@ fn decrypt_bound(
     check_bound_plaintext(&got, sender, recipient, expected_body)
 }
 
-fn seen_session_ids(store: &dyn SecureStore) -> Result<Vec<String>, OlmError> {
-    match store
-        .get(STORE_SEEN_SESSIONS.to_string())
-        .map_err(|_| OlmError::Store)?
-    {
-        None => Ok(Vec::new()),
-        Some(raw) => Ok(raw
-            .split('\n')
-            .filter(|id| !id.is_empty())
-            .map(str::to_string)
-            .collect()),
-    }
-}
-
-fn session_already_seen(store: &dyn SecureStore, session_id: &str) -> Result<bool, OlmError> {
-    Ok(seen_session_ids(store)?.iter().any(|id| id == session_id))
-}
-
-fn remember_session_id(store: &dyn SecureStore, session_id: &str) -> Result<(), OlmError> {
-    let mut ids = seen_session_ids(store)?;
-    if !ids.iter().any(|id| id == session_id) {
-        ids.push(session_id.to_string());
-        store_put(store, STORE_SEEN_SESSIONS, ids.join("\n"))?;
-    }
-    Ok(())
-}
-
-fn inbound_from_prekey_expect(
-    account: &mut Account,
-    sender: &PinnedIdentity,
-    recipient: &PinnedIdentity,
-    message: &OlmMessage,
-    store: &dyn SecureStore,
-    expected_body: &[u8],
-) -> Result<Session, OlmError> {
-    let OlmMessage::PreKey(prekey) = message else {
-        return Err(OlmError::UnexpectedMessageType);
-    };
-    if prekey.identity_key() != sender.curve25519 {
-        return Err(OlmError::IdentityMismatch);
-    }
-    let session_id = prekey.session_id();
-    if session_already_seen(store, &session_id)? {
-        return Err(OlmError::Replay);
-    }
-    let created = account
-        .create_inbound_session(SessionConfig::version_1(), sender.curve25519, prekey)
-        .map_err(|_| OlmError::SessionCreate)?;
-    remember_session_id(store, &session_id)?;
-    check_bound_plaintext(&created.plaintext, sender, recipient, expected_body)?;
-    Ok(created.session)
-}
-
 fn persist_account(account: &Account, pickle_key: &[u8; 32]) -> String {
     account.pickle().encrypt(pickle_key)
 }
@@ -592,27 +553,165 @@ fn restore_session(pickle: &str, pickle_key: &[u8; 32]) -> Result<Session, OlmEr
     Ok(Session::from_pickle(decrypted))
 }
 
-fn store_put(store: &dyn SecureStore, key: &str, value: String) -> Result<(), OlmError> {
-    store
-        .put(key.to_string(), value)
-        .map_err(|_| OlmError::Store)
+struct PersistFlags {
+    mark_seen: bool,
+    inbound_receipt: bool,
+    enforce_session_limit: bool,
 }
 
-fn store_get(store: &dyn SecureStore, key: &str) -> Result<String, OlmError> {
-    store
-        .get(key.to_string())
-        .map_err(|_| OlmError::Store)?
-        .ok_or(OlmError::Store)
+const PERSIST_INBOUND_REUSE: PersistFlags = PersistFlags {
+    mark_seen: true,
+    inbound_receipt: true,
+    enforce_session_limit: false,
+};
+const PERSIST_INBOUND_CREATE: PersistFlags = PersistFlags {
+    mark_seen: true,
+    inbound_receipt: true,
+    enforce_session_limit: true,
+};
+const PERSIST_OUTBOUND_NEW: PersistFlags = PersistFlags {
+    mark_seen: false,
+    inbound_receipt: false,
+    enforce_session_limit: true,
+};
+const PERSIST_AFTER_REPLY: PersistFlags = PersistFlags {
+    mark_seen: true,
+    inbound_receipt: false,
+    enforce_session_limit: false,
+};
+const PERSIST_AFTER_DECRYPT: PersistFlags = PersistFlags {
+    mark_seen: false,
+    inbound_receipt: true,
+    enforce_session_limit: false,
+};
+const PERSIST_RESTORED_PEER: PersistFlags = PersistFlags {
+    mark_seen: true,
+    inbound_receipt: true,
+    enforce_session_limit: false,
+};
+
+fn persist_state(
+    store: &mut CipherStore,
+    account: &Account,
+    account_id: &str,
+    session: &Session,
+    peer: &PinnedIdentity,
+    pickle_key: &[u8; 32],
+    flags: PersistFlags,
+) -> Result<(), OlmError> {
+    let ed = peer.ed25519.to_base64();
+    let curve = peer.curve25519.to_base64();
+    store.persist(PersistOp {
+        account_id,
+        account_pickle: &persist_account(account, pickle_key),
+        session_id: &session.session_id(),
+        peer_account_id: &peer.account_id,
+        peer_curve25519: &curve,
+        peer_ed25519: &ed,
+        session_pickle: &persist_session(session, pickle_key),
+        pin: Some((&peer.account_id, &ed, &curve)),
+        mark_seen: flags.mark_seen,
+        inbound_receipt: flags.inbound_receipt,
+        enforce_session_limit: flags.enforce_session_limit,
+    })
+}
+
+fn stored_matches_sender(stored: &StoredSession, sender: &PinnedIdentity, owner_id: &str) -> bool {
+    stored.owner_account_id == owner_id
+        && stored.peer_account_id == sender.account_id
+        && stored.peer_curve25519 == sender.curve25519.to_base64()
+        && stored.peer_ed25519 == sender.ed25519.to_base64()
+}
+
+fn inbound_prekey(
+    account: &mut Account,
+    store: &mut CipherStore,
+    sender: &PinnedIdentity,
+    recipient: &PinnedIdentity,
+    message: &OlmMessage,
+    expected_body: &[u8],
+    pickle_key: &[u8; 32],
+) -> Result<Session, OlmError> {
+    let OlmMessage::PreKey(prekey) = message else {
+        return Err(OlmError::UnexpectedMessageType);
+    };
+    if prekey.identity_key() != sender.curve25519 {
+        return Err(OlmError::IdentityMismatch);
+    }
+    let owner_id = recipient.account_id.as_str();
+    let session_id = prekey.session_id();
+
+    if let Some(stored) = store.load_session(owner_id, &session_id)? {
+        if !stored_matches_sender(&stored, sender, owner_id) {
+            return Err(OlmError::IdentityMismatch);
+        }
+        let mut session = restore_session(&stored.pickle, pickle_key)?;
+        let plaintext = decrypt(&mut session, message)?;
+        check_bound_plaintext(&plaintext, sender, recipient, expected_body)?;
+        persist_state(
+            store,
+            account,
+            owner_id,
+            &session,
+            sender,
+            pickle_key,
+            PERSIST_INBOUND_REUSE,
+        )?;
+        return Ok(session);
+    }
+
+    if store.is_seen(&session_id)? {
+        return Err(OlmError::Replay);
+    }
+
+    let backup = persist_account(account, pickle_key);
+    let created =
+        match account.create_inbound_session(SessionConfig::version_1(), sender.curve25519, prekey)
+        {
+            Ok(created) => created,
+            Err(_) => return Err(OlmError::SessionCreate),
+        };
+    if let Err(err) = check_bound_plaintext(&created.plaintext, sender, recipient, expected_body) {
+        *account = restore_account(&backup, pickle_key)?;
+        return Err(err);
+    }
+    let session = created.session;
+    if let Err(err) = persist_state(
+        store,
+        account,
+        owner_id,
+        &session,
+        sender,
+        pickle_key,
+        PERSIST_INBOUND_CREATE,
+    ) {
+        *account = restore_account(&backup, pickle_key)?;
+        return Err(err);
+    }
+    Ok(session)
+}
+
+fn wipe_probe(vault: &dyn KeyVault, db_dir: &Path) -> Result<(), OlmError> {
+    let db_failed = store::remove_db_files(db_dir).is_err();
+    let vault_failed = vault.wipe().is_err();
+    if db_failed || vault_failed {
+        Err(OlmError::Store)
+    } else {
+        Ok(())
+    }
 }
 
 /// Create two Olm accounts, exchange messages both ways (OTK and fallback),
-/// pickle into `store`, restore, and exchange again. Cleans probe entries on
+/// persist into SQLCipher, restore, and exchange again. Cleans probe state on
 /// the way out. Never logs or returns secrets.
 #[uniffi::export]
-pub fn run_local_roundtrip(store: Arc<dyn SecureStore>) -> Result<RoundtripResult, OlmError> {
+pub fn run_local_roundtrip(
+    vault: Arc<dyn KeyVault>,
+    db_dir: String,
+) -> Result<RoundtripResult, OlmError> {
     let _guard = roundtrip_lock().lock().map_err(|_| OlmError::Busy)?;
     let started = Instant::now();
-    match run_local_roundtrip_inner(store.as_ref()) {
+    match run_local_roundtrip_inner(vault.as_ref(), Path::new(&db_dir)) {
         Ok(mut result) => {
             result.duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
             Ok(result)
@@ -621,10 +720,16 @@ pub fn run_local_roundtrip(store: Arc<dyn SecureStore>) -> Result<RoundtripResul
     }
 }
 
-fn run_local_roundtrip_inner(store: &dyn SecureStore) -> Result<RoundtripResult, OlmError> {
-    wipe_probe_keys(store)?;
-    let result = run_local_roundtrip_work(store);
-    let cleanup = wipe_probe_keys(store);
+fn run_local_roundtrip_inner(
+    vault: &dyn KeyVault,
+    db_dir: &Path,
+) -> Result<RoundtripResult, OlmError> {
+    if db_dir.as_os_str().is_empty() || !db_dir.is_dir() {
+        return Err(OlmError::Store);
+    }
+    wipe_probe(vault, db_dir)?;
+    let result = run_local_roundtrip_work(vault, db_dir);
+    let cleanup = wipe_probe(vault, db_dir);
     match result {
         Ok(ok) => {
             cleanup?;
@@ -634,7 +739,25 @@ fn run_local_roundtrip_inner(store: &dyn SecureStore) -> Result<RoundtripResult,
     }
 }
 
-fn run_local_roundtrip_work(store: &dyn SecureStore) -> Result<RoundtripResult, OlmError> {
+fn run_local_roundtrip_work(
+    vault: &dyn KeyVault,
+    db_dir: &Path,
+) -> Result<RoundtripResult, OlmError> {
+    let db_key = key32(
+        vault
+            .get_or_create_db_key()
+            .map_err(|_| OlmError::MissingDbKey)?,
+        OlmError::MissingDbKey,
+    )?;
+    let pickle_key = key32(
+        vault
+            .get_or_create_pickle_key()
+            .map_err(|_| OlmError::InvalidPickleKey)?,
+        OlmError::InvalidPickleKey,
+    )?;
+    let db_path = store::db_path(db_dir);
+    let mut store = CipherStore::open(&db_path, db_key.as_ref())?;
+
     let (alice, alice_otks, alice_fallbacks) = setup_account()?;
     let (mut bob, bob_otks, bob_fallbacks) = setup_account()?;
     let one_time_keys = alice_otks.saturating_add(bob_otks);
@@ -667,11 +790,47 @@ fn run_local_roundtrip_work(store: &dyn SecureStore) -> Result<RoundtripResult, 
         .map_err(|_| OlmError::SessionCreate)?;
 
     let a1 = encrypt_bound(&mut alice_session, &alice_pin, &bob_pin, PROBE_A1)?;
-    let mut bob_session =
-        inbound_from_prekey_expect(&mut bob, &alice_pin, &bob_pin, &a1, store, PROBE_A1)?;
+    persist_state(
+        &mut store,
+        &alice,
+        ACCOUNT_ALICE,
+        &alice_session,
+        &bob_pin,
+        &pickle_key,
+        PERSIST_OUTBOUND_NEW,
+    )?;
+    let alice_otk_session_id = alice_session.session_id();
+    let mut bob_session = inbound_prekey(
+        &mut bob,
+        &mut store,
+        &alice_pin,
+        &bob_pin,
+        &a1,
+        PROBE_A1,
+        &pickle_key,
+    )?;
+    let bob_otk_session_id = bob_session.session_id();
 
     let b1 = encrypt_bound(&mut bob_session, &bob_pin, &alice_pin, PROBE_B1)?;
+    persist_state(
+        &mut store,
+        &bob,
+        ACCOUNT_BOB,
+        &bob_session,
+        &alice_pin,
+        &pickle_key,
+        PERSIST_AFTER_REPLY,
+    )?;
     decrypt_bound(&mut alice_session, &b1, &bob_pin, &alice_pin, PROBE_B1)?;
+    persist_state(
+        &mut store,
+        &alice,
+        ACCOUNT_ALICE,
+        &alice_session,
+        &bob_pin,
+        &pickle_key,
+        PERSIST_AFTER_DECRYPT,
+    )?;
 
     let mut alice_fallback_session = alice
         .create_outbound_session(
@@ -681,8 +840,24 @@ fn run_local_roundtrip_work(store: &dyn SecureStore) -> Result<RoundtripResult, 
         )
         .map_err(|_| OlmError::SessionCreate)?;
     let af = encrypt_bound(&mut alice_fallback_session, &alice_pin, &bob_pin, PROBE_AF)?;
-    let mut bob_fallback_session =
-        inbound_from_prekey_expect(&mut bob, &alice_pin, &bob_pin, &af, store, PROBE_AF)?;
+    persist_state(
+        &mut store,
+        &alice,
+        ACCOUNT_ALICE,
+        &alice_fallback_session,
+        &bob_pin,
+        &pickle_key,
+        PERSIST_OUTBOUND_NEW,
+    )?;
+    let mut bob_fallback_session = inbound_prekey(
+        &mut bob,
+        &mut store,
+        &alice_pin,
+        &bob_pin,
+        &af,
+        PROBE_AF,
+        &pickle_key,
+    )?;
     let bf = encrypt_bound(&mut bob_fallback_session, &bob_pin, &alice_pin, PROBE_BF)?;
     decrypt_bound(
         &mut alice_fallback_session,
@@ -692,54 +867,54 @@ fn run_local_roundtrip_work(store: &dyn SecureStore) -> Result<RoundtripResult, 
         PROBE_BF,
     )?;
 
-    let pickle_key = generate_pickle_key()?;
-    let mut pickle_key_hex = pickle_key_to_hex(&pickle_key);
-    store_put(store, STORE_PICKLE_KEY, pickle_key_hex.clone())?;
-    pickle_key_hex.zeroize();
-    store_put(
-        store,
-        STORE_ALICE_ACCOUNT,
-        persist_account(&alice, &pickle_key),
-    )?;
-    store_put(store, STORE_BOB_ACCOUNT, persist_account(&bob, &pickle_key))?;
-    store_put(
-        store,
-        STORE_ALICE_SESSION,
-        persist_session(&alice_session, &pickle_key),
-    )?;
-    store_put(
-        store,
-        STORE_BOB_SESSION,
-        persist_session(&bob_session, &pickle_key),
-    )?;
-    drop(pickle_key);
-
     drop(alice);
     drop(bob);
     drop(alice_session);
     drop(bob_session);
     drop(alice_fallback_session);
     drop(bob_fallback_session);
+    drop(store);
 
-    let mut stored_key = store_get(store, STORE_PICKLE_KEY)?;
-    let restored_key = parse_pickle_key_hex(&stored_key);
-    stored_key.zeroize();
-    let restored_key = restored_key?;
-    let alice_pickle = store_get(store, STORE_ALICE_ACCOUNT)?;
-    let bob_pickle = store_get(store, STORE_BOB_ACCOUNT)?;
-    let alice_session_pickle = store_get(store, STORE_ALICE_SESSION)?;
-    let bob_session_pickle = store_get(store, STORE_BOB_SESSION)?;
+    let mut store = CipherStore::open(&db_path, db_key.as_ref())?;
+    let alice_pickle = store.load_account(ACCOUNT_ALICE)?.ok_or(OlmError::Store)?;
+    let bob_pickle = store.load_account(ACCOUNT_BOB)?.ok_or(OlmError::Store)?;
+    let alice_restored = restore_account(&alice_pickle, &pickle_key)?;
+    let bob_restored = restore_account(&bob_pickle, &pickle_key)?;
+    let alice_session_pickle = store
+        .load_session(ACCOUNT_ALICE, &alice_otk_session_id)?
+        .ok_or(OlmError::Store)?
+        .pickle;
+    let bob_session_pickle = store
+        .load_session(ACCOUNT_BOB, &bob_otk_session_id)?
+        .ok_or(OlmError::Store)?
+        .pickle;
 
-    let _alice_restored = restore_account(&alice_pickle, &restored_key)?;
-    let _bob_restored = restore_account(&bob_pickle, &restored_key)?;
-    let mut alice_session = restore_session(&alice_session_pickle, &restored_key)?;
-    let mut bob_session = restore_session(&bob_session_pickle, &restored_key)?;
-    drop(restored_key);
+    let mut alice_session = restore_session(&alice_session_pickle, &pickle_key)?;
+    let mut bob_session = restore_session(&bob_session_pickle, &pickle_key)?;
 
     let a2 = encrypt_bound(&mut alice_session, &alice_pin, &bob_pin, PROBE_A2)?;
     decrypt_bound(&mut bob_session, &a2, &alice_pin, &bob_pin, PROBE_A2)?;
     let b2 = encrypt_bound(&mut bob_session, &bob_pin, &alice_pin, PROBE_B2)?;
     decrypt_bound(&mut alice_session, &b2, &bob_pin, &alice_pin, PROBE_B2)?;
+
+    persist_state(
+        &mut store,
+        &alice_restored,
+        ACCOUNT_ALICE,
+        &alice_session,
+        &bob_pin,
+        &pickle_key,
+        PERSIST_AFTER_DECRYPT,
+    )?;
+    persist_state(
+        &mut store,
+        &bob_restored,
+        ACCOUNT_BOB,
+        &bob_session,
+        &alice_pin,
+        &pickle_key,
+        PERSIST_RESTORED_PEER,
+    )?;
 
     Ok(RoundtripResult {
         ok: true,
@@ -756,9 +931,61 @@ fn run_local_roundtrip_work(store: &dyn SecureStore) -> Result<RoundtripResult, 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use store::MAX_SESSIONS_PER_CONTACT;
 
-    fn memory_store() -> Arc<MemorySecureStore> {
-        MemorySecureStore::new()
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+
+    struct TempDir(std::path::PathBuf);
+
+    impl TempDir {
+        fn new() -> Self {
+            let path = std::env::temp_dir().join(format!(
+                "mpc-olm-lib-{}-{}",
+                std::process::id(),
+                COUNTER.fetch_add(1, Ordering::Relaxed)
+            ));
+            std::fs::create_dir_all(&path).expect("temp dir");
+            Self(path)
+        }
+        fn path(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    struct TestEnv {
+        _dir: TempDir,
+        store: CipherStore,
+        pickle_key: Zeroizing<[u8; PICKLE_KEY_LEN]>,
+        db_key: Zeroizing<[u8; PICKLE_KEY_LEN]>,
+        db_path: std::path::PathBuf,
+    }
+
+    impl TestEnv {
+        fn new() -> Self {
+            let dir = TempDir::new();
+            let db_key = generate_pickle_key().expect("db key");
+            let pickle_key = generate_pickle_key().expect("pickle key");
+            let db_path = store::db_path(dir.path());
+            let store = CipherStore::open(&db_path, db_key.as_ref()).expect("open");
+            Self {
+                _dir: dir,
+                store,
+                pickle_key,
+                db_key,
+                db_path,
+            }
+        }
+
+        fn reopen(&mut self) {
+            self.store = CipherStore::open(&self.db_path, self.db_key.as_ref()).expect("reopen");
+        }
     }
 
     fn unpadded_b64(bytes: &[u8]) -> String {
@@ -796,6 +1023,32 @@ mod tests {
         (alice, bob, alice_pin, bob_pin)
     }
 
+    fn tamper_signed_content(record: &str) -> String {
+        let (mut obj, signatures) = strip_signatures(record).unwrap();
+        obj.insert("key_id".to_string(), json_string("tampered-id"));
+        obj.insert("signatures".to_string(), Value::Object(signatures));
+        serde_json::to_string(&Value::Object(obj)).unwrap()
+    }
+
+    fn inbound(
+        env: &mut TestEnv,
+        bob: &mut Account,
+        alice_pin: &PinnedIdentity,
+        bob_pin: &PinnedIdentity,
+        message: &OlmMessage,
+        body: &[u8],
+    ) -> Result<Session, OlmError> {
+        inbound_prekey(
+            bob,
+            &mut env.store,
+            alice_pin,
+            bob_pin,
+            message,
+            body,
+            &env.pickle_key,
+        )
+    }
+
     #[test]
     fn creates_account_with_identity_otk_and_fallback() {
         let (account, otks, fallbacks) = setup_account().expect("account setup");
@@ -812,8 +1065,10 @@ mod tests {
 
     #[test]
     fn roundtrip_both_directions_and_pickle() {
-        let store = memory_store();
-        let result = run_local_roundtrip(store.clone()).expect("roundtrip");
+        let dir = TempDir::new();
+        let vault = MemoryKeyVault::new();
+        let result = run_local_roundtrip(vault.clone(), dir.path().to_string_lossy().into_owned())
+            .expect("roundtrip");
         assert!(result.ok);
         assert_eq!(result.messages_roundtripped, 6);
         assert_eq!(result.accounts_created, 2);
@@ -822,15 +1077,12 @@ mod tests {
         assert!(result.persisted);
         assert!(result.error_code.is_none());
         assert!(result.duration_ms < 60_000);
-        for key in STORE_KEYS {
-            let leftover = store.get(key.to_string()).expect("store get");
-            assert!(leftover.is_none());
-        }
+        assert!(!store::db_path(dir.path()).exists());
     }
 
     #[test]
     fn session_alice_to_bob_then_bob_to_alice() {
-        let store = memory_store();
+        let mut env = TestEnv::new();
         let (alice, mut bob, alice_pin, bob_pin) = alice_and_bob();
         let (otk_id, otk_key) = first_public_otk(&bob).expect("otk");
         let otk = verify_prekey(
@@ -844,15 +1096,8 @@ mod tests {
             .expect("outbound");
         let prekey = encrypt_bound(&mut alice_session, &alice_pin, &bob_pin, PROBE_A1).expect("a1");
         assert!(matches!(prekey, OlmMessage::PreKey(_)));
-        let mut bob_session = inbound_from_prekey_expect(
-            &mut bob,
-            &alice_pin,
-            &bob_pin,
-            &prekey,
-            store.as_ref(),
-            PROBE_A1,
-        )
-        .expect("inbound");
+        let mut bob_session =
+            inbound(&mut env, &mut bob, &alice_pin, &bob_pin, &prekey, PROBE_A1).expect("inbound");
         let reply = encrypt_bound(&mut bob_session, &bob_pin, &alice_pin, PROBE_B1).expect("b1");
         assert!(matches!(reply, OlmMessage::Normal(_)));
         decrypt_bound(&mut alice_session, &reply, &bob_pin, &alice_pin, PROBE_B1)
@@ -860,8 +1105,84 @@ mod tests {
     }
 
     #[test]
+    fn subsequent_prekey_reuses_existing_session() {
+        let mut env = TestEnv::new();
+        let (alice, mut bob, alice_pin, bob_pin) = alice_and_bob();
+        let (otk_id, otk_key) = first_public_otk(&bob).expect("otk");
+        let otk = verify_prekey(
+            &publish_prekey(&bob, ACCOUNT_BOB, &otk_id, otk_key, TYPE_OTK).unwrap(),
+            &bob_pin,
+            TYPE_OTK,
+        )
+        .unwrap();
+        let mut alice_session = alice
+            .create_outbound_session(SessionConfig::version_1(), bob_pin.curve25519, otk.key)
+            .expect("outbound");
+        let first = encrypt_bound(&mut alice_session, &alice_pin, &bob_pin, PROBE_A1).expect("a1");
+        let session_id = match &first {
+            OlmMessage::PreKey(p) => p.session_id(),
+            OlmMessage::Normal(_) => panic!("expected prekey"),
+        };
+        inbound(&mut env, &mut bob, &alice_pin, &bob_pin, &first, PROBE_A1).expect("first");
+        let otks_after_first = bob.one_time_keys().len();
+        let second = encrypt_bound(&mut alice_session, &alice_pin, &bob_pin, PROBE_A2).expect("a2");
+        assert!(matches!(second, OlmMessage::PreKey(_)));
+        inbound(&mut env, &mut bob, &alice_pin, &bob_pin, &second, PROBE_A2).expect("reuse");
+        assert_eq!(bob.one_time_keys().len(), otks_after_first);
+        assert_eq!(env.store.receipt_count(&session_id).expect("receipts"), 2);
+        assert_eq!(
+            env.store
+                .session_count(ACCOUNT_BOB, ACCOUNT_ALICE)
+                .expect("sessions"),
+            1
+        );
+    }
+
+    #[test]
+    fn subsequent_prekey_rejects_wrong_sender() {
+        let mut env = TestEnv::new();
+        let (alice, mut bob, alice_pin, bob_pin) = alice_and_bob();
+        let (eve, _, _, _) = alice_and_bob();
+        let eve_pin = verify_identity(&publish_identity(&eve, "eve").unwrap(), "eve").unwrap();
+        let (otk_id, otk_key) = first_public_otk(&bob).expect("otk");
+        let otk = verify_prekey(
+            &publish_prekey(&bob, ACCOUNT_BOB, &otk_id, otk_key, TYPE_OTK).unwrap(),
+            &bob_pin,
+            TYPE_OTK,
+        )
+        .unwrap();
+        let mut alice_session = alice
+            .create_outbound_session(SessionConfig::version_1(), bob_pin.curve25519, otk.key)
+            .expect("outbound");
+        let first = encrypt_bound(&mut alice_session, &alice_pin, &bob_pin, PROBE_A1).expect("a1");
+        inbound(&mut env, &mut bob, &alice_pin, &bob_pin, &first, PROBE_A1).expect("first");
+        let second = encrypt_bound(&mut alice_session, &alice_pin, &bob_pin, PROBE_A2).expect("a2");
+        let rejected = inbound_prekey(
+            &mut bob,
+            &mut env.store,
+            &eve_pin,
+            &bob_pin,
+            &second,
+            PROBE_A2,
+            &env.pickle_key,
+        );
+        assert!(matches!(rejected, Err(OlmError::IdentityMismatch)));
+
+        let session_id = match &first {
+            OlmMessage::PreKey(p) => p.session_id(),
+            OlmMessage::Normal(_) => panic!("prekey"),
+        };
+        env.store
+            .set_session_peer_curve(ACCOUNT_BOB, &session_id, &eve_pin.curve25519.to_base64())
+            .expect("corrupt peer");
+        let third = encrypt_bound(&mut alice_session, &alice_pin, &bob_pin, PROBE_AF).expect("a3");
+        let rejected_stored = inbound(&mut env, &mut bob, &alice_pin, &bob_pin, &third, PROBE_AF);
+        assert!(matches!(rejected_stored, Err(OlmError::IdentityMismatch)));
+    }
+
+    #[test]
     fn rejects_tampered_ciphertext() {
-        let store = memory_store();
+        let mut env = TestEnv::new();
         let (alice, mut bob, alice_pin, bob_pin) = alice_and_bob();
         let (otk_id, otk_key) = first_public_otk(&bob).expect("otk");
         let otk = verify_prekey(
@@ -874,15 +1195,8 @@ mod tests {
             .create_outbound_session(SessionConfig::version_1(), bob_pin.curve25519, otk.key)
             .expect("outbound");
         let prekey = encrypt_bound(&mut alice_session, &alice_pin, &bob_pin, PROBE_A1).expect("a1");
-        let mut bob_session = inbound_from_prekey_expect(
-            &mut bob,
-            &alice_pin,
-            &bob_pin,
-            &prekey,
-            store.as_ref(),
-            PROBE_A1,
-        )
-        .expect("inbound");
+        let mut bob_session =
+            inbound(&mut env, &mut bob, &alice_pin, &bob_pin, &prekey, PROBE_A1).expect("inbound");
         let reply = encrypt_bound(&mut bob_session, &bob_pin, &alice_pin, PROBE_B1).expect("b1");
         let (msg_type, mut ciphertext) = reply.to_parts();
         let idx = ciphertext.len() / 2;
@@ -920,21 +1234,24 @@ mod tests {
             verify_identity(&publish_identity(&bob, ACCOUNT_BOB).unwrap(), ACCOUNT_BOB).unwrap();
         let (otk_id, otk_key) = first_public_otk(&bob).expect("otk");
         let record = publish_prekey(&bob, ACCOUNT_BOB, &otk_id, otk_key, TYPE_OTK).unwrap();
-        let mut value: Value = serde_json::from_str(&record).unwrap();
-        let sigs = value["signatures"][ACCOUNT_BOB]
-            .as_object_mut()
-            .expect("sigs");
-        let sig_key = sigs.keys().next().expect("sig key").clone();
-        let original = sigs[&sig_key].as_str().expect("sig").to_string();
-        let mutated = format!(
-            "{}{}",
-            &original[..original.len() - 1],
-            if original.ends_with('A') { 'B' } else { 'A' }
-        );
-        sigs.insert(sig_key, Value::String(mutated));
-        let tampered = serde_json::to_string(&value).unwrap();
+        let tampered = tamper_signed_content(&record);
         assert!(matches!(
             verify_prekey(&tampered, &bob_pin, TYPE_OTK),
+            Err(OlmError::InvalidSignature)
+        ));
+    }
+
+    #[test]
+    fn rejects_invalid_fallback_signature() {
+        let (bob, _, _) = setup_account().expect("bob");
+        let bob_pin =
+            verify_identity(&publish_identity(&bob, ACCOUNT_BOB).unwrap(), ACCOUNT_BOB).unwrap();
+        let (fallback_id, fallback_key) = first_public_fallback(&bob).expect("fallback");
+        let record =
+            publish_prekey(&bob, ACCOUNT_BOB, &fallback_id, fallback_key, TYPE_FALLBACK).unwrap();
+        let tampered = tamper_signed_content(&record);
+        assert!(matches!(
+            verify_prekey(&tampered, &bob_pin, TYPE_FALLBACK),
             Err(OlmError::InvalidSignature)
         ));
     }
@@ -960,6 +1277,66 @@ mod tests {
     }
 
     #[test]
+    fn rejects_wrong_identity_on_received_prekey() {
+        let mut env = TestEnv::new();
+        let (alice, mut bob, alice_pin, bob_pin) = alice_and_bob();
+        let (eve, _, _, _) = alice_and_bob();
+        let eve_pin = verify_identity(&publish_identity(&eve, "eve").unwrap(), "eve").unwrap();
+        let (otk_id, otk_key) = first_public_otk(&bob).expect("otk");
+        let otk = verify_prekey(
+            &publish_prekey(&bob, ACCOUNT_BOB, &otk_id, otk_key, TYPE_OTK).unwrap(),
+            &bob_pin,
+            TYPE_OTK,
+        )
+        .unwrap();
+        let mut alice_session = alice
+            .create_outbound_session(SessionConfig::version_1(), bob_pin.curve25519, otk.key)
+            .expect("outbound");
+        let prekey = encrypt_bound(&mut alice_session, &alice_pin, &bob_pin, PROBE_A1).expect("a1");
+        let before = bob.one_time_keys().len();
+        let rejected = inbound_prekey(
+            &mut bob,
+            &mut env.store,
+            &eve_pin,
+            &bob_pin,
+            &prekey,
+            PROBE_A1,
+            &env.pickle_key,
+        );
+        assert!(matches!(rejected, Err(OlmError::IdentityMismatch)));
+        assert_eq!(bob.one_time_keys().len(), before);
+    }
+
+    #[test]
+    fn rejects_wrong_sender_recipient_binding() {
+        let mut env = TestEnv::new();
+        let (alice, mut bob, alice_pin, bob_pin) = alice_and_bob();
+        let (otk_id, otk_key) = first_public_otk(&bob).expect("otk");
+        let otk = verify_prekey(
+            &publish_prekey(&bob, ACCOUNT_BOB, &otk_id, otk_key, TYPE_OTK).unwrap(),
+            &bob_pin,
+            TYPE_OTK,
+        )
+        .unwrap();
+        let mut alice_session = alice
+            .create_outbound_session(SessionConfig::version_1(), bob_pin.curve25519, otk.key)
+            .expect("outbound");
+        let payload = bind_plaintext(&bob_pin, &alice_pin, PROBE_A1).expect("swapped bind");
+        let prekey = encrypt(&mut alice_session, &payload).expect("encrypt");
+        let before = bob.one_time_keys().len();
+        let rejected = inbound(&mut env, &mut bob, &alice_pin, &bob_pin, &prekey, PROBE_A1);
+        assert!(matches!(rejected, Err(OlmError::IdentityMismatch)));
+        assert_eq!(bob.one_time_keys().len(), before);
+        assert!(!env
+            .store
+            .is_seen(&match &prekey {
+                OlmMessage::PreKey(p) => p.session_id(),
+                OlmMessage::Normal(_) => panic!("prekey"),
+            })
+            .expect("seen"));
+    }
+
+    #[test]
     fn rejects_malformed_ed25519_key() {
         for len in [31_usize, 33] {
             let encoded = unpadded_b64(&vec![0u8; len]);
@@ -980,8 +1357,28 @@ mod tests {
     }
 
     #[test]
+    fn rejects_expired_valid_until() {
+        let (bob, _, _) = setup_account().expect("bob");
+        let bob_pin =
+            verify_identity(&publish_identity(&bob, ACCOUNT_BOB).unwrap(), ACCOUNT_BOB).unwrap();
+        let (otk_id, otk_key) = first_public_otk(&bob).expect("otk");
+        let expired =
+            publish_prekey_until(&bob, ACCOUNT_BOB, &otk_id, otk_key, TYPE_OTK, "100").unwrap();
+        assert!(matches!(
+            verify_prekey_at(&expired, &bob_pin, TYPE_OTK, 200),
+            Err(OlmError::Expired)
+        ));
+        let future =
+            publish_prekey_until(&bob, ACCOUNT_BOB, &otk_id, otk_key, TYPE_OTK, "9999999999")
+                .unwrap();
+        assert!(verify_prekey_at(&future, &bob_pin, TYPE_OTK, 200).is_ok());
+        let none = publish_prekey(&bob, ACCOUNT_BOB, &otk_id, otk_key, TYPE_OTK).unwrap();
+        assert!(verify_prekey_at(&none, &bob_pin, TYPE_OTK, 200).is_ok());
+    }
+
+    #[test]
     fn rejects_fallback_prekey_replay_after_session_removed() {
-        let store = memory_store();
+        let mut env = TestEnv::new();
         let (alice, mut bob, alice_pin, bob_pin) = alice_and_bob();
         let (fallback_id, fallback_key) = first_public_fallback(&bob).expect("fallback");
         let fallback = verify_prekey(
@@ -995,24 +1392,205 @@ mod tests {
             .expect("outbound fallback");
         let prekey =
             encrypt_bound(&mut alice_session, &alice_pin, &bob_pin, PROBE_AF).expect("encrypt");
-        let bob_session = inbound_from_prekey_expect(
-            &mut bob,
-            &alice_pin,
-            &bob_pin,
-            &prekey,
-            store.as_ref(),
-            PROBE_AF,
-        )
-        .expect("first inbound");
+        let session_id = match &prekey {
+            OlmMessage::PreKey(p) => p.session_id(),
+            OlmMessage::Normal(_) => panic!("prekey"),
+        };
+        let bob_session = inbound(&mut env, &mut bob, &alice_pin, &bob_pin, &prekey, PROBE_AF)
+            .expect("first inbound");
         drop(bob_session);
-        let _ = store.delete(STORE_BOB_SESSION.to_string());
-        let replayed = inbound_from_prekey_expect(
-            &mut bob,
+        env.store
+            .delete_session(ACCOUNT_BOB, &session_id)
+            .expect("drop session");
+        let replayed = inbound(&mut env, &mut bob, &alice_pin, &bob_pin, &prekey, PROBE_AF);
+        assert!(matches!(replayed, Err(OlmError::Replay)));
+    }
+
+    #[test]
+    fn replay_rejected_after_reopen() {
+        let mut env = TestEnv::new();
+        let (alice, mut bob, alice_pin, bob_pin) = alice_and_bob();
+        let (otk_id, otk_key) = first_public_otk(&bob).expect("otk");
+        let otk = verify_prekey(
+            &publish_prekey(&bob, ACCOUNT_BOB, &otk_id, otk_key, TYPE_OTK).unwrap(),
+            &bob_pin,
+            TYPE_OTK,
+        )
+        .unwrap();
+        let mut alice_session = alice
+            .create_outbound_session(SessionConfig::version_1(), bob_pin.curve25519, otk.key)
+            .expect("outbound");
+        let prekey = encrypt_bound(&mut alice_session, &alice_pin, &bob_pin, PROBE_A1).expect("a1");
+        let session_id = match &prekey {
+            OlmMessage::PreKey(p) => p.session_id(),
+            OlmMessage::Normal(_) => panic!("prekey"),
+        };
+        inbound(&mut env, &mut bob, &alice_pin, &bob_pin, &prekey, PROBE_A1).expect("first");
+        env.store
+            .delete_session(ACCOUNT_BOB, &session_id)
+            .expect("drop");
+        env.reopen();
+        let mut bob_restored = restore_account(
+            &env.store
+                .load_account(ACCOUNT_BOB)
+                .unwrap()
+                .expect("bob pickle"),
+            &env.pickle_key,
+        )
+        .expect("restore bob");
+        let replayed = inbound(
+            &mut env,
+            &mut bob_restored,
             &alice_pin,
             &bob_pin,
             &prekey,
-            store.as_ref(),
-            PROBE_AF,
+            PROBE_A1,
+        );
+        assert!(matches!(replayed, Err(OlmError::Replay)));
+    }
+
+    #[test]
+    fn failed_initial_decrypt_does_not_consume_otk() {
+        let mut env = TestEnv::new();
+        let (alice, mut bob, alice_pin, bob_pin) = alice_and_bob();
+        let (otk_id, otk_key) = first_public_otk(&bob).expect("otk");
+        let otk = verify_prekey(
+            &publish_prekey(&bob, ACCOUNT_BOB, &otk_id, otk_key, TYPE_OTK).unwrap(),
+            &bob_pin,
+            TYPE_OTK,
+        )
+        .unwrap();
+        let mut alice_session = alice
+            .create_outbound_session(SessionConfig::version_1(), bob_pin.curve25519, otk.key)
+            .expect("outbound");
+        let prekey = encrypt_bound(&mut alice_session, &alice_pin, &bob_pin, PROBE_A1).expect("a1");
+        let (msg_type, mut ciphertext) = prekey.to_parts();
+        let idx = ciphertext.len() / 2;
+        ciphertext[idx] ^= 0xff;
+        let before = bob.one_time_keys().len();
+        let rejected = match OlmMessage::from_parts(msg_type, &ciphertext) {
+            Err(_) => true,
+            Ok(tampered) => inbound(
+                &mut env, &mut bob, &alice_pin, &bob_pin, &tampered, PROBE_A1,
+            )
+            .is_err(),
+        };
+        assert!(rejected);
+        assert_eq!(bob.one_time_keys().len(), before);
+        assert_eq!(env.store.seen_count().expect("seen"), 0);
+    }
+
+    #[test]
+    fn fail_mid_write_does_not_leave_inconsistent_state_or_consume_otk() {
+        let mut env = TestEnv::new();
+        let (alice, mut bob, alice_pin, bob_pin) = alice_and_bob();
+        let (otk_id, otk_key) = first_public_otk(&bob).expect("otk");
+        let otk = verify_prekey(
+            &publish_prekey(&bob, ACCOUNT_BOB, &otk_id, otk_key, TYPE_OTK).unwrap(),
+            &bob_pin,
+            TYPE_OTK,
+        )
+        .unwrap();
+        let mut alice_session = alice
+            .create_outbound_session(SessionConfig::version_1(), bob_pin.curve25519, otk.key)
+            .expect("outbound");
+        let first = encrypt_bound(&mut alice_session, &alice_pin, &bob_pin, PROBE_A1).expect("a1");
+        inbound(&mut env, &mut bob, &alice_pin, &bob_pin, &first, PROBE_A1).expect("first");
+        let otks_after_first = bob.one_time_keys().len();
+
+        let (otk2_id, otk2_key) = first_public_otk(&bob).expect("otk2");
+        let otk2 = verify_prekey(
+            &publish_prekey(&bob, ACCOUNT_BOB, &otk2_id, otk2_key, TYPE_OTK).unwrap(),
+            &bob_pin,
+            TYPE_OTK,
+        )
+        .unwrap();
+        let mut alice_session2 = alice
+            .create_outbound_session(SessionConfig::version_1(), bob_pin.curve25519, otk2.key)
+            .expect("outbound2");
+        let second =
+            encrypt_bound(&mut alice_session2, &alice_pin, &bob_pin, PROBE_A2).expect("a2");
+        let second_id = match &second {
+            OlmMessage::PreKey(p) => p.session_id(),
+            OlmMessage::Normal(_) => panic!("prekey"),
+        };
+        env.store.fail_next_commit();
+        let failed = inbound(&mut env, &mut bob, &alice_pin, &bob_pin, &second, PROBE_A2);
+        assert!(matches!(failed, Err(OlmError::Store)));
+        assert_eq!(bob.one_time_keys().len(), otks_after_first);
+        assert!(!env.store.is_seen(&second_id).expect("not seen"));
+
+        env.reopen();
+        let bob_restored = restore_account(
+            &env.store.load_account(ACCOUNT_BOB).unwrap().expect("bob"),
+            &env.pickle_key,
+        )
+        .expect("restore");
+        assert_eq!(bob_restored.one_time_keys().len(), otks_after_first);
+        assert!(!env
+            .store
+            .is_seen(&second_id)
+            .expect("not seen after reopen"));
+        assert_eq!(
+            env.store
+                .session_count(ACCOUNT_BOB, ACCOUNT_ALICE)
+                .expect("sessions"),
+            1
+        );
+    }
+
+    #[test]
+    fn session_limit_drops_oldest_keeps_replay_ids() {
+        let mut env = TestEnv::new();
+        let (alice, mut bob, alice_pin, bob_pin) = alice_and_bob();
+        let mut first_id = String::new();
+        let mut first_prekey: Option<OlmMessage> = None;
+        for i in 0..MAX_SESSIONS_PER_CONTACT + 1 {
+            let (otk_id, otk_key) = first_public_otk(&bob).expect("otk");
+            let otk = verify_prekey(
+                &publish_prekey(&bob, ACCOUNT_BOB, &otk_id, otk_key, TYPE_OTK).unwrap(),
+                &bob_pin,
+                TYPE_OTK,
+            )
+            .unwrap();
+            let mut alice_session = alice
+                .create_outbound_session(SessionConfig::version_1(), bob_pin.curve25519, otk.key)
+                .expect("outbound");
+            let prekey =
+                encrypt_bound(&mut alice_session, &alice_pin, &bob_pin, PROBE_A1).expect("enc");
+            if i == 0 {
+                first_id = match &prekey {
+                    OlmMessage::PreKey(p) => p.session_id(),
+                    OlmMessage::Normal(_) => panic!("prekey"),
+                };
+            }
+            inbound(&mut env, &mut bob, &alice_pin, &bob_pin, &prekey, PROBE_A1).expect("inbound");
+            if i == 0 {
+                first_prekey = Some(prekey);
+            }
+        }
+        assert_eq!(
+            env.store
+                .session_count(ACCOUNT_BOB, ACCOUNT_ALICE)
+                .expect("sessions"),
+            MAX_SESSIONS_PER_CONTACT
+        );
+        assert_eq!(
+            env.store.seen_count().expect("seen"),
+            MAX_SESSIONS_PER_CONTACT + 1
+        );
+        assert!(env
+            .store
+            .load_session(ACCOUNT_BOB, &first_id)
+            .expect("load")
+            .is_none());
+        let replayed = inbound(
+            &mut env,
+            &mut bob,
+            &alice_pin,
+            &bob_pin,
+            first_prekey.as_ref().unwrap(),
+            PROBE_A1,
         );
         assert!(matches!(replayed, Err(OlmError::Replay)));
     }

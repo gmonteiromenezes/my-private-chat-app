@@ -21,6 +21,10 @@ const ALLOWED_ERROR_CODES = new Set([
   'replay',
   'malformed_key',
   'busy',
+  'expired',
+  'missing_db_key',
+  'cipher_version',
+  'wrong_db_key',
   'unavailable',
   'native_failed',
 ]);

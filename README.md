@@ -4,7 +4,7 @@ Mobile 1:1 chat app with end-to-end encryption, built with Ionic, Angular and Ca
 
 App mobile de chat 1:1 com criptografia ponta a ponta, feito com Ionic, Angular e Capacitor. As mensagens são cifradas no aparelho e o servidor nunca consegue lê-las.
 
-Há um **protótipo Olm** (vodozemac via UniFFI) para validar o ADR 0001 da API. A tela `/debug/crypto` dispara um roundtrip Alice/Bob no código nativo e mostra só ok/falha, contagens e tempo. Detalhes e o passo a passo no Mac: [`native/mpc-olm/README.md`](native/mpc-olm/README.md) e o PR correspondente.
+Há um **protótipo Olm** (vodozemac via UniFFI, persistência SQLCipher) para validar o ADR 0001 da API. A tela `/debug/crypto` dispara um roundtrip Alice/Bob no código nativo e mostra só ok/falha, contagens e tempo. Detalhes e o passo a passo no Mac: [`native/mpc-olm/README.md`](native/mpc-olm/README.md) e o PR correspondente. Licenças de terceiros: [`docs/licenses/NOTICE.md`](docs/licenses/NOTICE.md).
 
 ## Stack
 

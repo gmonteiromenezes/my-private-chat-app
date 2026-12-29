@@ -592,29 +592,45 @@ fileprivate struct FfiConverterString: FfiConverter {
     }
 }
 
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterData: FfiConverterRustBuffer {
+    typealias SwiftType = Data
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Data {
+        let len: Int32 = try readInt(&buf)
+        return Data(try readBytes(&buf, count: Int(len)))
+    }
+
+    public static func write(_ value: Data, into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        writeBytes(&buf, value)
+    }
+}
+
 
 
 
 /**
- * In-memory store for unit tests and as a UniFFI object if a native host
- * wants a throwaway backend. Never used by the Capacitor plugin on device.
+ * Native vault: only the SQLCipher key and the pickle key.
+ * Implemented in Swift (Keychain) and Kotlin (Keystore wrap).
  */
-public protocol MemorySecureStoreProtocol: AnyObject, Sendable {
+public protocol KeyVault: AnyObject, Sendable {
     
-    func delete(key: String) throws 
+    func getOrCreateDbKey() throws  -> Data
     
-    func get(key: String) throws  -> String?
+    func getOrCreatePickleKey() throws  -> Data
     
-    func put(key: String, value: String) throws 
-    
-    func reset() throws 
+    func wipe() throws 
     
 }
 /**
- * In-memory store for unit tests and as a UniFFI object if a native host
- * wants a throwaway backend. Never used by the Capacitor plugin on device.
+ * Native vault: only the SQLCipher key and the pickle key.
+ * Implemented in Swift (Keychain) and Kotlin (Keystore wrap).
  */
-open class MemorySecureStore: MemorySecureStoreProtocol, @unchecked Sendable {
+open class KeyVaultImpl: KeyVault, @unchecked Sendable {
     fileprivate let handle: UInt64
 
     /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
@@ -651,179 +667,7 @@ open class MemorySecureStore: MemorySecureStoreProtocol, @unchecked Sendable {
     @_documentation(visibility: private)
 #endif
     public func uniffiCloneHandle() -> UInt64 {
-        return try! rustCall { uniffi_mpc_olm_fn_clone_memorysecurestore(self.handle, $0) }
-    }
-public convenience init() {
-    let handle =
-        try! rustCall() {
-        uniffiCallStatus in
-    uniffi_mpc_olm_fn_constructor_memorysecurestore_new(uniffiCallStatus
-    )
-}
-    self.init(unsafeFromHandle: handle)
-}
-
-    deinit {
-        if handle == 0 {
-            // Mock objects have handle=0 don't try to free them
-            return
-        }
-
-        try! rustCall { uniffi_mpc_olm_fn_free_memorysecurestore(handle, $0) }
-    }
-
-    
-
-    
-open func delete(key: String)throws   {try rustCallWithError(FfiConverterTypeStoreError_lift) {
-        uniffiCallStatus in
-    uniffi_mpc_olm_fn_method_memorysecurestore_delete(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(key),uniffiCallStatus
-    )
-}
-}
-    
-open func get(key: String)throws  -> String?  {
-    return try  FfiConverterOptionString.lift(try rustCallWithError(FfiConverterTypeStoreError_lift) {
-        uniffiCallStatus in
-    uniffi_mpc_olm_fn_method_memorysecurestore_get(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(key),uniffiCallStatus
-    )
-})
-}
-    
-open func put(key: String, value: String)throws   {try rustCallWithError(FfiConverterTypeStoreError_lift) {
-        uniffiCallStatus in
-    uniffi_mpc_olm_fn_method_memorysecurestore_put(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(key),
-        FfiConverterString.lower(value),uniffiCallStatus
-    )
-}
-}
-    
-open func reset()throws   {try rustCallWithError(FfiConverterTypeStoreError_lift) {
-        uniffiCallStatus in
-    uniffi_mpc_olm_fn_method_memorysecurestore_reset(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-}
-}
-    
-
-    
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeMemorySecureStore: FfiConverter {
-    typealias FfiType = UInt64
-    typealias SwiftType = MemorySecureStore
-
-    public static func lift(_ handle: UInt64) throws -> MemorySecureStore {
-        return MemorySecureStore(unsafeFromHandle: handle)
-    }
-
-    public static func lower(_ value: MemorySecureStore) -> UInt64 {
-        return value.uniffiCloneHandle()
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MemorySecureStore {
-        let handle: UInt64 = try readInt(&buf)
-        return try lift(handle)
-    }
-
-    public static func write(_ value: MemorySecureStore, into buf: inout [UInt8]) {
-        writeInt(&buf, lower(value))
-    }
-}
-extension MemorySecureStore: SecureStore {}
-
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeMemorySecureStore_lift(_ handle: UInt64) throws -> MemorySecureStore {
-    return try FfiConverterTypeMemorySecureStore.lift(handle)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-@Sendable public func FfiConverterTypeMemorySecureStore_lower(_ value: MemorySecureStore) -> UInt64 {
-    return FfiConverterTypeMemorySecureStore.lower(value)
-}
-
-
-
-
-
-
-/**
- * Persistence backend implemented in Swift (Keychain) and Kotlin (Keystore).
- * Also implemented in Rust for tests (`MemorySecureStore`).
- */
-public protocol SecureStore: AnyObject, Sendable {
-    
-    func put(key: String, value: String) throws 
-    
-    func get(key: String) throws  -> String?
-    
-    func delete(key: String) throws 
-    
-    /**
-     * Wipe this backend (probe entries and, on Android, the wrapping key).
-     */
-    func reset() throws 
-    
-}
-/**
- * Persistence backend implemented in Swift (Keychain) and Kotlin (Keystore).
- * Also implemented in Rust for tests (`MemorySecureStore`).
- */
-open class SecureStoreImpl: SecureStore, @unchecked Sendable {
-    fileprivate let handle: UInt64
-
-    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public struct NoHandle {
-        public init() {}
-    }
-
-    // TODO: We'd like this to be `private` but for Swifty reasons,
-    // we can't implement `FfiConverter` without making this `required` and we can't
-    // make it `required` without making it `public`.
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    required public init(unsafeFromHandle handle: UInt64) {
-        self.handle = handle
-    }
-
-    // This constructor can be used to instantiate a fake object.
-    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
-    //
-    // - Warning:
-    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public init(noHandle: NoHandle) {
-        self.handle = 0
-    }
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public func uniffiCloneHandle() -> UInt64 {
-        return try! rustCall { uniffi_mpc_olm_fn_clone_securestore(self.handle, $0) }
+        return try! rustCall { uniffi_mpc_olm_fn_clone_keyvault(self.handle, $0) }
     }
     // No primary constructor declared for this class.
 
@@ -833,47 +677,33 @@ open class SecureStoreImpl: SecureStore, @unchecked Sendable {
             return
         }
 
-        try! rustCall { uniffi_mpc_olm_fn_free_securestore(handle, $0) }
+        try! rustCall { uniffi_mpc_olm_fn_free_keyvault(handle, $0) }
     }
 
     
 
     
-open func put(key: String, value: String)throws   {try rustCallWithError(FfiConverterTypeStoreError_lift) {
+open func getOrCreateDbKey()throws  -> Data  {
+    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeStoreError_lift) {
         uniffiCallStatus in
-    uniffi_mpc_olm_fn_method_securestore_put(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(key),
-        FfiConverterString.lower(value),uniffiCallStatus
-    )
-}
-}
-    
-open func get(key: String)throws  -> String?  {
-    return try  FfiConverterOptionString.lift(try rustCallWithError(FfiConverterTypeStoreError_lift) {
-        uniffiCallStatus in
-    uniffi_mpc_olm_fn_method_securestore_get(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(key),uniffiCallStatus
+    uniffi_mpc_olm_fn_method_keyvault_get_or_create_db_key(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
 }
     
-open func delete(key: String)throws   {try rustCallWithError(FfiConverterTypeStoreError_lift) {
+open func getOrCreatePickleKey()throws  -> Data  {
+    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeStoreError_lift) {
         uniffiCallStatus in
-    uniffi_mpc_olm_fn_method_securestore_delete(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(key),uniffiCallStatus
+    uniffi_mpc_olm_fn_method_keyvault_get_or_create_pickle_key(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
-}
+})
 }
     
-    /**
-     * Wipe this backend (probe entries and, on Android, the wrapping key).
-     */
-open func reset()throws   {try rustCallWithError(FfiConverterTypeStoreError_lift) {
+open func wipe()throws   {try rustCallWithError(FfiConverterTypeStoreError_lift) {
         uniffiCallStatus in
-    uniffi_mpc_olm_fn_method_securestore_reset(
+    uniffi_mpc_olm_fn_method_keyvault_wipe(
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 }
@@ -886,77 +716,44 @@ open func reset()throws   {try rustCallWithError(FfiConverterTypeStoreError_lift
 
 
 // Put the implementation in a struct so we don't pollute the top-level namespace
-fileprivate struct UniffiCallbackInterfaceSecureStore {
+fileprivate struct UniffiCallbackInterfaceKeyVault {
 
     // Create the VTable using a series of closures.
     // Swift automatically converts these into C callback functions.
     //
     // Store the vtable directly.
-    static let vtable: UniffiVTableCallbackInterfaceSecureStore = UniffiVTableCallbackInterfaceSecureStore(
+    static let vtable: UniffiVTableCallbackInterfaceKeyVault = UniffiVTableCallbackInterfaceKeyVault(
         uniffiFree: { (uniffiHandle: UInt64) -> () in
             do {
-                try FfiConverterTypeSecureStore.handleMap.remove(handle: uniffiHandle)
+                try FfiConverterTypeKeyVault.handleMap.remove(handle: uniffiHandle)
             } catch {
-                print("Uniffi callback interface SecureStore: handle missing in uniffiFree")
+                print("Uniffi callback interface KeyVault: handle missing in uniffiFree")
             }
         },
         uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
             do {
-                return try FfiConverterTypeSecureStore.handleMap.clone(handle: uniffiHandle)
+                return try FfiConverterTypeKeyVault.handleMap.clone(handle: uniffiHandle)
             } catch {
-                fatalError("Uniffi callback interface SecureStore: handle missing in uniffiClone")
+                fatalError("Uniffi callback interface KeyVault: handle missing in uniffiClone")
             }
         },
-        put: { (
+        getOrCreateDbKey: { (
             uniffiHandle: UInt64,
-            key: RustBuffer,
-            value: RustBuffer,
-            uniffiOutReturn: UnsafeMutableRawPointer,
-            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
-        ) in
-            nonisolated(unsafe) let key = key
-            nonisolated(unsafe) let value = value
-
-            let makeCall: @Sendable () throws -> () = {
-                () throws -> () in
-                guard let uniffiObj = try? FfiConverterTypeSecureStore.handleMap.get(handle: uniffiHandle) else {
-                    throw UniffiInternalError.unexpectedStaleHandle
-                }
-                return try uniffiObj.put(
-                     key: try FfiConverterString.lift(key),
-                     value: try FfiConverterString.lift(value)
-                )
-            }
-
-            
-            let writeReturn = { () }
-            uniffiTraitInterfaceCallWithError(
-                callStatus: uniffiCallStatus,
-                makeCall: makeCall,
-                writeReturn: writeReturn,
-                lowerError: FfiConverterTypeStoreError_lower
-            )
-        },
-        get: { (
-            uniffiHandle: UInt64,
-            key: RustBuffer,
             uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
             uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
         ) in
-            nonisolated(unsafe) let key = key
 
-            let makeCall: @Sendable () throws -> String? = {
-                () throws -> String? in
-                guard let uniffiObj = try? FfiConverterTypeSecureStore.handleMap.get(handle: uniffiHandle) else {
+            let makeCall: @Sendable () throws -> Data = {
+                () throws -> Data in
+                guard let uniffiObj = try? FfiConverterTypeKeyVault.handleMap.get(handle: uniffiHandle) else {
                     throw UniffiInternalError.unexpectedStaleHandle
                 }
-                return try uniffiObj.get(
-                     key: try FfiConverterString.lift(key)
+                return try uniffiObj.getOrCreateDbKey(
                 )
             }
 
             
-            let writeReturn = { uniffiOutReturn.pointee = FfiConverterOptionString.lower($0) }
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterData.lower($0) }
             uniffiTraitInterfaceCallWithError(
                 callStatus: uniffiCallStatus,
                 makeCall: makeCall,
@@ -964,26 +761,23 @@ fileprivate struct UniffiCallbackInterfaceSecureStore {
                 lowerError: FfiConverterTypeStoreError_lower
             )
         },
-        delete: { (
+        getOrCreatePickleKey: { (
             uniffiHandle: UInt64,
-            key: RustBuffer,
-            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
             uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
         ) in
-            nonisolated(unsafe) let key = key
 
-            let makeCall: @Sendable () throws -> () = {
-                () throws -> () in
-                guard let uniffiObj = try? FfiConverterTypeSecureStore.handleMap.get(handle: uniffiHandle) else {
+            let makeCall: @Sendable () throws -> Data = {
+                () throws -> Data in
+                guard let uniffiObj = try? FfiConverterTypeKeyVault.handleMap.get(handle: uniffiHandle) else {
                     throw UniffiInternalError.unexpectedStaleHandle
                 }
-                return try uniffiObj.delete(
-                     key: try FfiConverterString.lift(key)
+                return try uniffiObj.getOrCreatePickleKey(
                 )
             }
 
             
-            let writeReturn = { () }
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterData.lower($0) }
             uniffiTraitInterfaceCallWithError(
                 callStatus: uniffiCallStatus,
                 makeCall: makeCall,
@@ -991,7 +785,7 @@ fileprivate struct UniffiCallbackInterfaceSecureStore {
                 lowerError: FfiConverterTypeStoreError_lower
             )
         },
-        reset: { (
+        wipe: { (
             uniffiHandle: UInt64,
             uniffiOutReturn: UnsafeMutableRawPointer,
             uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
@@ -999,10 +793,10 @@ fileprivate struct UniffiCallbackInterfaceSecureStore {
 
             let makeCall: @Sendable () throws -> () = {
                 () throws -> () in
-                guard let uniffiObj = try? FfiConverterTypeSecureStore.handleMap.get(handle: uniffiHandle) else {
+                guard let uniffiObj = try? FfiConverterTypeKeyVault.handleMap.get(handle: uniffiHandle) else {
                     throw UniffiInternalError.unexpectedStaleHandle
                 }
-                return try uniffiObj.reset(
+                return try uniffiObj.wipe(
                 )
             }
 
@@ -1023,39 +817,39 @@ fileprivate struct UniffiCallbackInterfaceSecureStore {
     // `nonisolated(unsafe)` is needed under Swift 6 strict concurrency.
     // This is safe because the pointee is initialized once during static init
     // and never mutated by either side of the FFI.  Its fields are C function pointers.
-    nonisolated(unsafe) static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceSecureStore> = {
-        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceSecureStore>.allocate(capacity: 1)
+    nonisolated(unsafe) static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceKeyVault> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceKeyVault>.allocate(capacity: 1)
         ptr.initialize(to: vtable)
         return UnsafePointer(ptr)
     }()
 }
 
-private func uniffiCallbackInitSecureStore() {
-    uniffi_mpc_olm_fn_init_callback_vtable_securestore(UniffiCallbackInterfaceSecureStore.vtablePtr)
+private func uniffiCallbackInitKeyVault() {
+    uniffi_mpc_olm_fn_init_callback_vtable_keyvault(UniffiCallbackInterfaceKeyVault.vtablePtr)
 }
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public struct FfiConverterTypeSecureStore: FfiConverter {
-    fileprivate static let handleMap = UniffiHandleMap<SecureStore>()
+public struct FfiConverterTypeKeyVault: FfiConverter {
+    fileprivate static let handleMap = UniffiHandleMap<KeyVault>()
 
     typealias FfiType = UInt64
-    typealias SwiftType = SecureStore
+    typealias SwiftType = KeyVault
 
-    public static func lift(_ handle: UInt64) throws -> SecureStore {
+    public static func lift(_ handle: UInt64) throws -> KeyVault {
         if ((handle & 1) == 0) {
             // Rust-generated handle, construct a new class that uses the handle to implement the
             // interface
-            return SecureStoreImpl(unsafeFromHandle: handle)
+            return KeyVaultImpl(unsafeFromHandle: handle)
         } else {
             // Swift-generated handle, get the object from the handle map
             return try handleMap.remove(handle: handle)
         }
     }
 
-    public static func lower(_ value: SecureStore) -> UInt64 {
-         if let rustImpl = value as? SecureStoreImpl {
+    public static func lower(_ value: KeyVault) -> UInt64 {
+         if let rustImpl = value as? KeyVaultImpl {
              // Rust-implemented object.  Clone the handle and return it
             return rustImpl.uniffiCloneHandle()
          } else {
@@ -1064,12 +858,12 @@ public struct FfiConverterTypeSecureStore: FfiConverter {
          }
     }
 
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SecureStore {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> KeyVault {
         let handle: UInt64 = try readInt(&buf)
         return try lift(handle)
     }
 
-    public static func write(_ value: SecureStore, into buf: inout [UInt8]) {
+    public static func write(_ value: KeyVault, into buf: inout [UInt8]) {
         writeInt(&buf, lower(value))
     }
 }
@@ -1078,15 +872,169 @@ public struct FfiConverterTypeSecureStore: FfiConverter {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeSecureStore_lift(_ handle: UInt64) throws -> SecureStore {
-    return try FfiConverterTypeSecureStore.lift(handle)
+public func FfiConverterTypeKeyVault_lift(_ handle: UInt64) throws -> KeyVault {
+    return try FfiConverterTypeKeyVault.lift(handle)
 }
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-@Sendable public func FfiConverterTypeSecureStore_lower(_ value: SecureStore) -> UInt64 {
-    return FfiConverterTypeSecureStore.lower(value)
+@Sendable public func FfiConverterTypeKeyVault_lower(_ value: KeyVault) -> UInt64 {
+    return FfiConverterTypeKeyVault.lower(value)
+}
+
+
+
+
+
+
+/**
+ * In-memory vault for unit tests. Never used by the Capacitor plugin.
+ */
+public protocol MemoryKeyVaultProtocol: AnyObject, Sendable {
+    
+    func getOrCreateDbKey() throws  -> Data
+    
+    func getOrCreatePickleKey() throws  -> Data
+    
+    func wipe() throws 
+    
+}
+/**
+ * In-memory vault for unit tests. Never used by the Capacitor plugin.
+ */
+open class MemoryKeyVault: MemoryKeyVaultProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_mpc_olm_fn_clone_memorykeyvault(self.handle, $0) }
+    }
+public convenience init() {
+    let handle =
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_mpc_olm_fn_constructor_memorykeyvault_new(uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_mpc_olm_fn_free_memorykeyvault(handle, $0) }
+    }
+
+    
+
+    
+open func getOrCreateDbKey()throws  -> Data  {
+    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_mpc_olm_fn_method_memorykeyvault_get_or_create_db_key(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func getOrCreatePickleKey()throws  -> Data  {
+    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_mpc_olm_fn_method_memorykeyvault_get_or_create_pickle_key(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func wipe()throws   {try rustCallWithError(FfiConverterTypeStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_mpc_olm_fn_method_memorykeyvault_wipe(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMemoryKeyVault: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = MemoryKeyVault
+
+    public static func lift(_ handle: UInt64) throws -> MemoryKeyVault {
+        return MemoryKeyVault(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: MemoryKeyVault) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MemoryKeyVault {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: MemoryKeyVault, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+extension MemoryKeyVault: KeyVault {}
+
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMemoryKeyVault_lift(_ handle: UInt64) throws -> MemoryKeyVault {
+    return try FfiConverterTypeMemoryKeyVault.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeMemoryKeyVault_lower(_ value: MemoryKeyVault) -> UInt64 {
+    return FfiConverterTypeMemoryKeyVault.lower(value)
 }
 
 
@@ -1199,6 +1147,10 @@ enum OlmError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
     case Replay
     case MalformedKey
     case Busy
+    case Expired
+    case MissingDbKey
+    case CipherVersion
+    case WrongDbKey
 
     
 
@@ -1246,6 +1198,10 @@ public struct FfiConverterTypeOlmError: FfiConverterRustBuffer {
         case 16: return .Replay
         case 17: return .MalformedKey
         case 18: return .Busy
+        case 19: return .Expired
+        case 20: return .MissingDbKey
+        case 21: return .CipherVersion
+        case 22: return .WrongDbKey
 
          default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -1328,6 +1284,22 @@ public struct FfiConverterTypeOlmError: FfiConverterRustBuffer {
         
         case .Busy:
             writeInt(&buf, Int32(18))
+        
+        
+        case .Expired:
+            writeInt(&buf, Int32(19))
+        
+        
+        case .MissingDbKey:
+            writeInt(&buf, Int32(20))
+        
+        
+        case .CipherVersion:
+            writeInt(&buf, Int32(21))
+        
+        
+        case .WrongDbKey:
+            writeInt(&buf, Int32(22))
         
         }
     }
@@ -1459,14 +1431,15 @@ fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer {
 }
 /**
  * Create two Olm accounts, exchange messages both ways (OTK and fallback),
- * pickle into `store`, restore, and exchange again. Cleans probe entries on
+ * persist into SQLCipher, restore, and exchange again. Cleans probe state on
  * the way out. Never logs or returns secrets.
  */
-public func runLocalRoundtrip(store: SecureStore)throws  -> RoundtripResult  {
+public func runLocalRoundtrip(vault: KeyVault, dbDir: String)throws  -> RoundtripResult  {
     return try  FfiConverterTypeRoundtripResult_lift(try rustCallWithError(FfiConverterTypeOlmError_lift) {
         uniffiCallStatus in
     uniffi_mpc_olm_fn_func_run_local_roundtrip(
-        FfiConverterTypeSecureStore_lower(store),uniffiCallStatus
+        FfiConverterTypeKeyVault_lower(vault),
+        FfiConverterString.lower(dbDir),uniffiCallStatus
     )
 })
 }
@@ -1486,38 +1459,32 @@ private let initializationResult: InitializationResult = {
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
     }
-    if (uniffi_mpc_olm_checksum_func_run_local_roundtrip() != 34421) {
+    if (uniffi_mpc_olm_checksum_func_run_local_roundtrip() != 41141) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_mpc_olm_checksum_method_memorysecurestore_delete() != 48330) {
+    if (uniffi_mpc_olm_checksum_method_keyvault_get_or_create_db_key() != 59706) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_mpc_olm_checksum_method_memorysecurestore_get() != 20251) {
+    if (uniffi_mpc_olm_checksum_method_keyvault_get_or_create_pickle_key() != 52859) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_mpc_olm_checksum_method_memorysecurestore_put() != 7565) {
+    if (uniffi_mpc_olm_checksum_method_keyvault_wipe() != 39887) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_mpc_olm_checksum_method_memorysecurestore_reset() != 24011) {
+    if (uniffi_mpc_olm_checksum_method_memorykeyvault_get_or_create_db_key() != 65108) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_mpc_olm_checksum_method_securestore_put() != 38105) {
+    if (uniffi_mpc_olm_checksum_method_memorykeyvault_get_or_create_pickle_key() != 49762) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_mpc_olm_checksum_method_securestore_get() != 33094) {
+    if (uniffi_mpc_olm_checksum_method_memorykeyvault_wipe() != 36354) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_mpc_olm_checksum_method_securestore_delete() != 3129) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_mpc_olm_checksum_method_securestore_reset() != 19556) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_mpc_olm_checksum_constructor_memorysecurestore_new() != 23680) {
+    if (uniffi_mpc_olm_checksum_constructor_memorykeyvault_new() != 22322) {
         return InitializationResult.apiChecksumMismatch
     }
 
-    uniffiCallbackInitSecureStore()
+    uniffiCallbackInitKeyVault()
     return InitializationResult.ok
 }()
 

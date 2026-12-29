@@ -27,6 +27,7 @@ allow = [
     "CC0-1.0",
 ]
 exceptions = [
+    { crate = "sqlcipher-src", allow = ["blessing", "WTFPL"] },
     { crate = "memchr", allow = ["Unlicense"] },
     { crate = "uniffi", allow = ["MPL-2.0"] },
     { crate = "uniffi_bindgen", allow = ["MPL-2.0"] },

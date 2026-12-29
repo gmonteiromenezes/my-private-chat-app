@@ -15,7 +15,7 @@ Checklist mínimo neste repo:
 - PR de código inclui testes?
 - Nada de segredos, `.env`, chaves ou tokens?
 - Conteúdo, plaintext, chaves privadas e metadados desnecessários nunca vão para logs, analytics, telemetria, crash reports, payloads de push, backups não cifrados ou armazenamento inseguro (`localStorage`, cache do WebView)?
-- Chaves privadas só no Keychain/Keystore — nunca `localStorage`, Preferences ou arquivo em claro?
+- Chaves privadas (chave do banco e dos pickles) só no Keychain/Keystore — nunca `localStorage`, Preferences ou arquivo em claro? Pickles cifrados no SQLCipher nativo (ADR 0001) são a única exceção, e o banco fica fora de backups.
 - Push só com identificador opaco ou sem payload (nunca conteúdo, remetente ou id de conversa)?
 - Sem cripto caseira?
 - Cifra/decifra só no aparelho?

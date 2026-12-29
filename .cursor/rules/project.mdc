@@ -6,7 +6,7 @@ alwaysApply: true
 # Projeto (regras gerais)
 
 - Chat 1:1 com E2E: o servidor nunca lê mensagens; cifra/decifra só no aparelho.
-- Chaves privadas só no Keychain (iOS) / Keystore (Android), nunca em `localStorage`, Preferences ou arquivo em claro.
+- Chaves privadas (chave do banco SQLCipher e chave dos pickles) só no Keychain (iOS) / Keystore (Android), nunca em `localStorage`, Preferences ou arquivo em claro. Exceção (ADR 0001): pickles cifrados e estado do protocolo no SQLCipher nativo, excluído de backups.
 - Conteúdo, plaintext, chaves privadas e metadados desnecessários nunca vão para logs, analytics, telemetria, crash reports, payloads de push, backups não cifrados ou armazenamento inseguro (`localStorage`, cache do WebView).
 - Push: só identificador opaco ou sem payload; nunca conteúdo, remetente ou id de conversa.
 - Repo público: nunca commitar segredos, chaves, tokens ou `.env`. Usar `.env.example`.
