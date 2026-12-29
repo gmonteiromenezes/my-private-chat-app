@@ -12,15 +12,15 @@
     <meta name="format-detection" content="telephone=no" />
     <meta name="msapplication-tap-highlight" content="no" />
     <!--
-      CSP para Ionic/Capacitor + live reload (`ng serve` / Vite HMR).
-      - capacitor: / ionic: / https://localhost / http://localhost: origens do WebView
-      - 'unsafe-inline' em style: Ionic usa estilos inline
-      - 'unsafe-eval', blob:, ws/wss e localhost:*: HMR do Vite em desenvolvimento
-      Live reload num aparelho: acrescente o IP da máquina em connect-src.
+      CSP de produção (ng build). Sem 'unsafe-inline'/'unsafe-eval'/blob: em script-src.
+      O CSS crítico inline do Angular está desligado (optimization.styles.inlineCritical: false).
+      connect-src: 'self' + origens do WebView Capacitor + placeholder da API.
+      Substitua https://api.my-private-chat.invalid pela origem HTTPS da API quando existir
+      (TLD .invalid, RFC 2606; sem tokens/segredos). style-src 'unsafe-inline': Ionic.
     -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self' capacitor: ionic: https://localhost http://localhost; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: capacitor: ionic: https://localhost http://localhost; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: capacitor: ionic: https://localhost http://localhost; font-src 'self' data:; connect-src 'self' ws: wss: http://localhost:* http://127.0.0.1:* https://localhost capacitor: ionic:; media-src 'self' data: blob:; object-src 'none'; base-uri 'self'"
+      content="default-src 'self' capacitor: ionic: https://localhost; script-src 'self' capacitor: ionic: https://localhost; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: capacitor: ionic: https://localhost; font-src 'self' data:; connect-src 'self' capacitor: ionic: https://localhost https://api.my-private-chat.invalid; media-src 'self' data: blob:; object-src 'none'; base-uri 'self'"
     />
     <link rel="icon" type="image/x-icon" href="favicon.ico" />
   </head>

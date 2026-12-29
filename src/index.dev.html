@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>My Private Chat</title>
+    <base href="/" />
+    <meta name="color-scheme" content="light dark" />
+    <meta
+      name="viewport"
+      content="viewport-fit=cover, width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no"
+    />
+    <meta name="format-detection" content="telephone=no" />
+    <meta name="msapplication-tap-highlight" content="no" />
+    <!--
+      CSP de desenvolvimento (ng serve). Permite Vite HMR: 'unsafe-eval', blob:, ws:/wss:.
+      Não entra no build de produção (angular.json → development.index).
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self' capacitor: ionic: https://localhost http://localhost http://127.0.0.1:*; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: capacitor: ionic: https://localhost http://localhost http://127.0.0.1:*; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: capacitor: ionic: https://localhost http://localhost; font-src 'self' data:; connect-src 'self' ws: wss: http://localhost:* http://127.0.0.1:* https://localhost capacitor: ionic:; media-src 'self' data: blob:; object-src 'none'; base-uri 'self'"
+    />
+    <link rel="icon" type="image/x-icon" href="favicon.ico" />
+  </head>
+  <body>
+    <app-root></app-root>
+  </body>
+</html>

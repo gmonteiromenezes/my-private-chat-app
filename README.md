@@ -33,7 +33,10 @@ npm start
 
 O app abre em `http://localhost:4200/`.
 
-O `src/index.html` define um Content-Security-Policy compatível com o WebView do Capacitor (`capacitor:`, `ionic:`, `https://localhost`) e com o live reload do `ng serve` (Vite HMR: `'unsafe-eval'`, `blob:`, `ws:`/`wss:`, `localhost`). Em um aparelho físico, acrescente o IP da máquina em `connect-src`.
+Há duas CSPs:
+
+- **Produção** (`src/index.html`, `ng build`): `script-src` sem `'unsafe-inline'`, `'unsafe-eval'` nem `blob:`. O CSS crítico inline do Angular está desligado (`optimization.styles.inlineCritical: false`). `connect-src` é `'self'` + origens do WebView Capacitor + o placeholder `https://api.my-private-chat.invalid` (TLD `.invalid`, RFC 2606). Quando a API existir, substitua **só esse host** pela origem HTTPS real — sem tokens. `'unsafe-inline'` em `style-src` fica (Ionic).
+- **Desenvolvimento** (`src/index.dev.html`, `ng serve`): permite Vite HMR (`'unsafe-eval'`, `blob:`, `ws:`/`wss:`). Não entra no artefato de produção.
 
 ## Lint
 
@@ -51,7 +54,7 @@ npm test
 
 ## iOS e Android (Capacitor)
 
-Os projetos nativos `ios/` e `android/` entram no repositório (permissões, backup, privacidade). Artefatos de build (`Pods`, `.gradle`, `local.properties`, assets copiados pelo `cap sync`) ficam de fora, conforme os `.gitignore` de cada plataforma.
+Os projetos nativos `ios/` e `android/` entram no repositório (permissões, backup, privacidade). No Android, `allowBackup` é `false` e as regras de extração/backup excluem todos os dados locais (dba.mdc: fora do backup em nuvem). Artefatos de build (`Pods`, `.gradle`, `local.properties`, assets copiados pelo `cap sync`) ficam de fora, conforme os `.gitignore` de cada plataforma.
 
 `ios/` foi gerado neste Linux com o template SPM do Capacitor 9 (`npx cap add ios`); não usa CocoaPods. Compilar e abrir no Xcode continua exigindo macOS.
 
