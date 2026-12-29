@@ -17,9 +17,12 @@ public class MpcOlmPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func runLocalRoundtrip(_ call: CAPPluginCall) {
 #if DEBUG
         do {
+            let vault = KeychainVault()
+            try vault.discardLegacyProbeItems()
             let dir = try Self.probeDirectory()
-            let result = try uniffiRunLocalRoundtrip(vault: KeychainVault(), dbDir: dir.path)
-            Self.protectDirectory(dir)
+            try Self.protectDirectory(dir)
+            let result = try uniffiRunLocalRoundtrip(vault: vault, dbDir: dir.path)
+            try Self.protectDirectory(dir)
             call.resolve(Self.payload(from: result))
         } catch {
             call.resolve(Self.failure(code: Self.code(from: error)))
@@ -45,30 +48,33 @@ public class MpcOlmPlugin: CAPPlugin, CAPBridgedPlugin {
                 attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication]
             )
         }
-        protectDirectory(dir)
+        try protectDirectory(dir)
         return dir
     }
 
-    private static func protectDirectory(_ dir: URL) {
-        var dirUrl = dir
-        var values = URLResourceValues()
-        values.isExcludedFromBackup = true
-        try? dirUrl.setResourceValues(values)
-        let fm = FileManager.default
-        try? fm.setAttributes(
-            [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
-            ofItemAtPath: dir.path
-        )
-        if let files = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) {
+    private static func protectDirectory(_ dir: URL) throws {
+        do {
+            var dirUrl = dir
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try dirUrl.setResourceValues(values)
+            let fm = FileManager.default
+            try fm.setAttributes(
+                [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
+                ofItemAtPath: dir.path
+            )
+            let files = try fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
             for var file in files {
                 var fileValues = URLResourceValues()
                 fileValues.isExcludedFromBackup = true
-                try? file.setResourceValues(fileValues)
-                try? fm.setAttributes(
+                try file.setResourceValues(fileValues)
+                try fm.setAttributes(
                     [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
                     ofItemAtPath: file.path
                 )
             }
+        } catch {
+            throw StoreError.WriteFailed
         }
     }
 

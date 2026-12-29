@@ -619,6 +619,18 @@ fileprivate struct FfiConverterData: FfiConverterRustBuffer {
  */
 public protocol KeyVault: AnyObject, Sendable {
     
+    /**
+     * Read the existing key. Returns `None` if it was never created.
+     * Must not generate a key.
+     */
+    func peekDbKey() throws  -> Data?
+    
+    func peekPickleKey() throws  -> Data?
+    
+    /**
+     * Create on first use only. Callers must not invoke this when a database
+     * already exists without a key (fail closed).
+     */
     func getOrCreateDbKey() throws  -> Data
     
     func getOrCreatePickleKey() throws  -> Data
@@ -683,6 +695,32 @@ open class KeyVaultImpl: KeyVault, @unchecked Sendable {
     
 
     
+    /**
+     * Read the existing key. Returns `None` if it was never created.
+     * Must not generate a key.
+     */
+open func peekDbKey()throws  -> Data?  {
+    return try  FfiConverterOptionData.lift(try rustCallWithError(FfiConverterTypeStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_mpc_olm_fn_method_keyvault_peek_db_key(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func peekPickleKey()throws  -> Data?  {
+    return try  FfiConverterOptionData.lift(try rustCallWithError(FfiConverterTypeStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_mpc_olm_fn_method_keyvault_peek_pickle_key(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Create on first use only. Callers must not invoke this when a database
+     * already exists without a key (fail closed).
+     */
 open func getOrCreateDbKey()throws  -> Data  {
     return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeStoreError_lift) {
         uniffiCallStatus in
@@ -736,6 +774,54 @@ fileprivate struct UniffiCallbackInterfaceKeyVault {
             } catch {
                 fatalError("Uniffi callback interface KeyVault: handle missing in uniffiClone")
             }
+        },
+        peekDbKey: { (
+            uniffiHandle: UInt64,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+
+            let makeCall: @Sendable () throws -> Data? = {
+                () throws -> Data? in
+                guard let uniffiObj = try? FfiConverterTypeKeyVault.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try uniffiObj.peekDbKey(
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterOptionData.lower($0) }
+            uniffiTraitInterfaceCallWithError(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn,
+                lowerError: FfiConverterTypeStoreError_lower
+            )
+        },
+        peekPickleKey: { (
+            uniffiHandle: UInt64,
+            uniffiOutReturn: UnsafeMutablePointer<RustBuffer>,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+
+            let makeCall: @Sendable () throws -> Data? = {
+                () throws -> Data? in
+                guard let uniffiObj = try? FfiConverterTypeKeyVault.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try uniffiObj.peekPickleKey(
+                )
+            }
+
+            
+            let writeReturn = { uniffiOutReturn.pointee = FfiConverterOptionData.lower($0) }
+            uniffiTraitInterfaceCallWithError(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn,
+                lowerError: FfiConverterTypeStoreError_lower
+            )
         },
         getOrCreateDbKey: { (
             uniffiHandle: UInt64,
@@ -897,6 +983,10 @@ public protocol MemoryKeyVaultProtocol: AnyObject, Sendable {
     
     func getOrCreatePickleKey() throws  -> Data
     
+    func peekDbKey() throws  -> Data?
+    
+    func peekPickleKey() throws  -> Data?
+    
     func wipe() throws 
     
 }
@@ -977,6 +1067,24 @@ open func getOrCreatePickleKey()throws  -> Data  {
     return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeStoreError_lift) {
         uniffiCallStatus in
     uniffi_mpc_olm_fn_method_memorykeyvault_get_or_create_pickle_key(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func peekDbKey()throws  -> Data?  {
+    return try  FfiConverterOptionData.lift(try rustCallWithError(FfiConverterTypeStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_mpc_olm_fn_method_memorykeyvault_peek_db_key(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func peekPickleKey()throws  -> Data?  {
+    return try  FfiConverterOptionData.lift(try rustCallWithError(FfiConverterTypeStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_mpc_olm_fn_method_memorykeyvault_peek_pickle_key(
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
@@ -1429,6 +1537,30 @@ fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer {
         }
     }
 }
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionData: FfiConverterRustBuffer {
+    typealias SwiftType = Data?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterData.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterData.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
 /**
  * Create two Olm accounts, exchange messages both ways (OTK and fallback),
  * persist into SQLCipher, restore, and exchange again. Cleans probe state on
@@ -1462,19 +1594,31 @@ private let initializationResult: InitializationResult = {
     if (uniffi_mpc_olm_checksum_func_run_local_roundtrip() != 41141) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_mpc_olm_checksum_method_keyvault_get_or_create_db_key() != 59706) {
+    if (uniffi_mpc_olm_checksum_method_keyvault_peek_db_key() != 62458) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_mpc_olm_checksum_method_keyvault_get_or_create_pickle_key() != 52859) {
+    if (uniffi_mpc_olm_checksum_method_keyvault_peek_pickle_key() != 36236) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_mpc_olm_checksum_method_keyvault_wipe() != 39887) {
+    if (uniffi_mpc_olm_checksum_method_keyvault_get_or_create_db_key() != 15883) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_mpc_olm_checksum_method_keyvault_get_or_create_pickle_key() != 63180) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_mpc_olm_checksum_method_keyvault_wipe() != 48557) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_mpc_olm_checksum_method_memorykeyvault_get_or_create_db_key() != 65108) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_mpc_olm_checksum_method_memorykeyvault_get_or_create_pickle_key() != 49762) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_mpc_olm_checksum_method_memorykeyvault_peek_db_key() != 30067) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_mpc_olm_checksum_method_memorykeyvault_peek_pickle_key() != 56041) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_mpc_olm_checksum_method_memorykeyvault_wipe() != 36354) {

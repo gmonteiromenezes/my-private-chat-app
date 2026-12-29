@@ -9,12 +9,42 @@ final class KeychainVault: KeyVault {
     private let pickleKeyAccount = "olm.probe.pickle_key"
     private let keyLength = 32
 
+    func peekDbKey() throws -> Data? {
+        try get(account: dbKeyAccount)
+    }
+
+    func peekPickleKey() throws -> Data? {
+        try get(account: pickleKeyAccount)
+    }
+
     func getOrCreateDbKey() throws -> Data {
         try getOrCreate(account: dbKeyAccount)
     }
 
     func getOrCreatePickleKey() throws -> Data {
         try getOrCreate(account: pickleKeyAccount)
+    }
+
+    /// Drop leftover #6 SecureStore items (`olm.probe.*` pickles). Current vault
+    /// keys (`olm.probe.db_key` / `olm.probe.pickle_key`) stay unless they are
+    /// the wrong length (the #6 pickle_key was ciphertext, not 32 bytes).
+    func discardLegacyProbeItems() throws {
+        let leftoverAccounts = [
+            "olm.probe.alice.account",
+            "olm.probe.bob.account",
+            "olm.probe.alice.session",
+            "olm.probe.bob.session",
+            "olm.probe.seen_sessions"
+        ]
+        for account in leftoverAccounts {
+            try deleteAccount(account)
+        }
+        if let pickle = try get(account: pickleKeyAccount), pickle.count != keyLength {
+            try deleteAccount(pickleKeyAccount)
+        }
+        if let dbKey = try get(account: dbKeyAccount), dbKey.count != keyLength {
+            try deleteAccount(dbKeyAccount)
+        }
     }
 
     func wipe() throws {
@@ -91,6 +121,18 @@ final class KeychainVault: KeyVault {
             return
         }
         throw StoreError.WriteFailed
+    }
+
+    private func deleteAccount(_ account: String) throws {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account
+        ]
+        let status = SecItemDelete(query as CFDictionary)
+        guard status == errSecSuccess || status == errSecItemNotFound else {
+            throw StoreError.DeleteFailed
+        }
     }
 
     private func get(account: String) throws -> Data? {

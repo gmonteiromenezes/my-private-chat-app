@@ -157,7 +157,7 @@ jobs:
 
   rust-android:
     name: cargo-ndk e gradle assembleDebug
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - name: Checkout
@@ -244,9 +244,13 @@ jobs:
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon
 
+      - name: Testes JVM do plugin mpc-olm
+        working-directory: android
+        run: ./gradlew :mpc-olm:testDebugUnitTest --no-daemon
+
   rust-ios:
     name: xcframework e xcodebuild
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 60
     steps:
       - name: Checkout

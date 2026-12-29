@@ -21,6 +21,7 @@ class MpcOlmPlugin : Plugin() {
         }
         val payload = try {
             val dir = probeDirectory()
+            ProbeCleanup.deleteLegacyOlmProbeFiles(dir)
             toJson(uniffiRunLocalRoundtrip(KeystoreVault(context), dir.absolutePath))
         } catch (error: Exception) {
             failure(codeFrom(error))

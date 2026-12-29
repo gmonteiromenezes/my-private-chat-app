@@ -17,7 +17,10 @@ use vodozemac::olm::{Account, AccountPickle, OlmMessage, Session, SessionConfig,
 use vodozemac::{Curve25519PublicKey, Ed25519PublicKey, Ed25519Signature};
 use zeroize::{Zeroize, Zeroizing};
 
-use store::{CipherStore, PersistOp, StoredSession};
+use store::{
+    db_file_exists, persist_in_tx, require_anti_replay, CipherStore, PersistOp, StoredPin,
+    StoredSession,
+};
 
 const PICKLE_KEY_LEN: usize = 32;
 const OTK_COUNT: u32 = 5;
@@ -27,6 +30,11 @@ const TYPE_IDENTITY: &str = "mpc.identity.v1";
 const TYPE_OTK: &str = "mpc.otk.v1";
 const TYPE_FALLBACK: &str = "mpc.fallback.v1";
 const VALID_UNTIL_NONE: &str = "0";
+/// Prototype OTK lifetime until the pre-key ADR. Signed into the record.
+const OTK_VALID_SECS: u64 = 24 * 60 * 60;
+/// Fallback `valid_until`: ADR 0001 keeps the previous fallback private key
+/// for 7 days after the server confirms the replacement.
+const FALLBACK_VALID_SECS: u64 = 7 * 24 * 60 * 60;
 
 const ACCOUNT_ALICE: &str = "alice";
 const ACCOUNT_BOB: &str = "bob";
@@ -102,6 +110,12 @@ pub enum StoreError {
 /// Implemented in Swift (Keychain) and Kotlin (Keystore wrap).
 #[uniffi::export(rust, foreign)]
 pub trait KeyVault: Send + Sync {
+    /// Read the existing key. Returns `None` if it was never created.
+    /// Must not generate a key.
+    fn peek_db_key(&self) -> Result<Option<Vec<u8>>, StoreError>;
+    fn peek_pickle_key(&self) -> Result<Option<Vec<u8>>, StoreError>;
+    /// Create on first use only. Callers must not invoke this when a database
+    /// already exists without a key (fail closed).
     fn get_or_create_db_key(&self) -> Result<Vec<u8>, StoreError>;
     fn get_or_create_pickle_key(&self) -> Result<Vec<u8>, StoreError>;
     fn wipe(&self) -> Result<(), StoreError>;
@@ -127,6 +141,14 @@ impl MemoryKeyVault {
 
 #[uniffi::export]
 impl KeyVault for MemoryKeyVault {
+    fn peek_db_key(&self) -> Result<Option<Vec<u8>>, StoreError> {
+        peek_slot(&self.db_key)
+    }
+
+    fn peek_pickle_key(&self) -> Result<Option<Vec<u8>>, StoreError> {
+        peek_slot(&self.pickle_key)
+    }
+
     fn get_or_create_db_key(&self) -> Result<Vec<u8>, StoreError> {
         get_or_create_slot(&self.db_key)
     }
@@ -140,6 +162,11 @@ impl KeyVault for MemoryKeyVault {
         wipe_slot(&self.pickle_key)?;
         Ok(())
     }
+}
+
+fn peek_slot(slot: &Mutex<Option<Vec<u8>>>) -> Result<Option<Vec<u8>>, StoreError> {
+    let guard = slot.lock().map_err(|_| StoreError::ReadFailed)?;
+    Ok(guard.as_ref().cloned())
 }
 
 fn get_or_create_slot(slot: &Mutex<Option<Vec<u8>>>) -> Result<Vec<u8>, StoreError> {
@@ -317,14 +344,13 @@ fn publish_prekey(
     key: Curve25519PublicKey,
     record_type: &str,
 ) -> Result<String, OlmError> {
-    publish_prekey_until(
-        account,
-        account_id,
-        key_id,
-        key,
-        record_type,
-        VALID_UNTIL_NONE,
-    )
+    let ttl = if record_type == TYPE_FALLBACK {
+        FALLBACK_VALID_SECS
+    } else {
+        OTK_VALID_SECS
+    };
+    let until = unix_now().saturating_add(ttl).to_string();
+    publish_prekey_until(account, account_id, key_id, key, record_type, &until)
 }
 
 fn publish_prekey_until(
@@ -623,6 +649,38 @@ fn stored_matches_sender(stored: &StoredSession, sender: &PinnedIdentity, owner_
         && stored.peer_ed25519 == sender.ed25519.to_base64()
 }
 
+fn pin_matches_sender(pin: &StoredPin, sender: &PinnedIdentity) -> bool {
+    pin.account_id == sender.account_id
+        && pin.ed25519 == sender.ed25519.to_base64()
+        && pin.curve25519 == sender.curve25519.to_base64()
+}
+
+#[allow(clippy::too_many_arguments)]
+fn inbound_persist_op<'a>(
+    account_id: &'a str,
+    account_pickle: &'a str,
+    session_id: &'a str,
+    session_pickle: &'a str,
+    peer: &'a PinnedIdentity,
+    ed: &'a str,
+    curve: &'a str,
+    flags: PersistFlags,
+) -> PersistOp<'a> {
+    PersistOp {
+        account_id,
+        account_pickle,
+        session_id,
+        peer_account_id: &peer.account_id,
+        peer_curve25519: curve,
+        peer_ed25519: ed,
+        session_pickle,
+        pin: Some((&peer.account_id, ed, curve)),
+        mark_seen: flags.mark_seen,
+        inbound_receipt: flags.inbound_receipt,
+        enforce_session_limit: flags.enforce_session_limit,
+    }
+}
+
 fn inbound_prekey(
     account: &mut Account,
     store: &mut CipherStore,
@@ -640,55 +698,90 @@ fn inbound_prekey(
     }
     let owner_id = recipient.account_id.as_str();
     let session_id = prekey.session_id();
-
-    if let Some(stored) = store.load_session(owner_id, &session_id)? {
-        if !stored_matches_sender(&stored, sender, owner_id) {
-            return Err(OlmError::IdentityMismatch);
-        }
-        let mut session = restore_session(&stored.pickle, pickle_key)?;
-        let plaintext = decrypt(&mut session, message)?;
-        check_bound_plaintext(&plaintext, sender, recipient, expected_body)?;
-        persist_state(
-            store,
-            account,
-            owner_id,
-            &session,
-            sender,
-            pickle_key,
-            PERSIST_INBOUND_REUSE,
-        )?;
-        return Ok(session);
-    }
-
-    if store.is_seen(&session_id)? {
-        return Err(OlmError::Replay);
-    }
-
+    let ed = sender.ed25519.to_base64();
+    let curve = sender.curve25519.to_base64();
     let backup = persist_account(account, pickle_key);
-    let created =
-        match account.create_inbound_session(SessionConfig::version_1(), sender.curve25519, prekey)
-        {
+
+    let result = store.with_immediate(|tx| {
+        if let Some(pin) = store::load_pin_on(tx, &sender.account_id)? {
+            if !pin_matches_sender(&pin, sender) {
+                return Err(OlmError::IdentityMismatch);
+            }
+        }
+        if let Some(stored) = store::load_session_on(tx, owner_id, &session_id)? {
+            if !stored_matches_sender(&stored, sender, owner_id) {
+                return Err(OlmError::IdentityMismatch);
+            }
+            let mut session = restore_session(&stored.pickle, pickle_key)?;
+            let plaintext = decrypt(&mut session, message)?;
+            check_bound_plaintext(&plaintext, sender, recipient, expected_body)?;
+            let account_pickle = persist_account(account, pickle_key);
+            let session_pickle = persist_session(&session, pickle_key);
+            let sid = session.session_id();
+            persist_in_tx(
+                tx,
+                &inbound_persist_op(
+                    owner_id,
+                    &account_pickle,
+                    &sid,
+                    &session_pickle,
+                    sender,
+                    &ed,
+                    &curve,
+                    PERSIST_INBOUND_REUSE,
+                ),
+            )?;
+            return Ok(session);
+        }
+
+        require_anti_replay(tx, owner_id)?;
+        if store::is_seen_on(tx, &session_id)? {
+            return Err(OlmError::Replay);
+        }
+
+        let created = match account.create_inbound_session(
+            SessionConfig::version_1(),
+            sender.curve25519,
+            prekey,
+        ) {
             Ok(created) => created,
             Err(_) => return Err(OlmError::SessionCreate),
         };
-    if let Err(err) = check_bound_plaintext(&created.plaintext, sender, recipient, expected_body) {
-        *account = restore_account(&backup, pickle_key)?;
-        return Err(err);
+        if let Err(err) =
+            check_bound_plaintext(&created.plaintext, sender, recipient, expected_body)
+        {
+            *account = restore_account(&backup, pickle_key)?;
+            return Err(err);
+        }
+        let session = created.session;
+        let account_pickle = persist_account(account, pickle_key);
+        let session_pickle = persist_session(&session, pickle_key);
+        let sid = session.session_id();
+        if let Err(err) = persist_in_tx(
+            tx,
+            &inbound_persist_op(
+                owner_id,
+                &account_pickle,
+                &sid,
+                &session_pickle,
+                sender,
+                &ed,
+                &curve,
+                PERSIST_INBOUND_CREATE,
+            ),
+        ) {
+            *account = restore_account(&backup, pickle_key)?;
+            return Err(err);
+        }
+        Ok(session)
+    });
+    match result {
+        Ok(session) => Ok(session),
+        Err(err) => {
+            *account = restore_account(&backup, pickle_key)?;
+            Err(err)
+        }
     }
-    let session = created.session;
-    if let Err(err) = persist_state(
-        store,
-        account,
-        owner_id,
-        &session,
-        sender,
-        pickle_key,
-        PERSIST_INBOUND_CREATE,
-    ) {
-        *account = restore_account(&backup, pickle_key)?;
-        return Err(err);
-    }
-    Ok(session)
 }
 
 fn wipe_probe(vault: &dyn KeyVault, db_dir: &Path) -> Result<(), OlmError> {
@@ -739,24 +832,55 @@ fn run_local_roundtrip_inner(
     }
 }
 
+type OpenedStore = (
+    CipherStore,
+    Zeroizing<[u8; PICKLE_KEY_LEN]>,
+    Zeroizing<[u8; PICKLE_KEY_LEN]>,
+);
+
+/// Open the SQLCipher store with the vault keys. First use (no DB, no keys)
+/// creates both. An existing DB without a key, or a key without a DB, fails
+/// closed: the missing side is not created and anti-replay is not wiped.
+fn open_store(vault: &dyn KeyVault, db_dir: &Path) -> Result<OpenedStore, OlmError> {
+    let db_exists = db_file_exists(db_dir);
+    let peeked_db = vault.peek_db_key().map_err(|_| OlmError::MissingDbKey)?;
+    let peeked_pickle = vault
+        .peek_pickle_key()
+        .map_err(|_| OlmError::InvalidPickleKey)?;
+    match (db_exists, peeked_db.is_some(), peeked_pickle.is_some()) {
+        (false, false, false) => {
+            let db_key = key32(
+                vault
+                    .get_or_create_db_key()
+                    .map_err(|_| OlmError::MissingDbKey)?,
+                OlmError::MissingDbKey,
+            )?;
+            let pickle_key = key32(
+                vault
+                    .get_or_create_pickle_key()
+                    .map_err(|_| OlmError::InvalidPickleKey)?,
+                OlmError::InvalidPickleKey,
+            )?;
+            let store = CipherStore::open(&store::db_path(db_dir), db_key.as_ref())?;
+            Ok((store, db_key, pickle_key))
+        }
+        (true, true, true) => {
+            let db_key = key32(peeked_db.unwrap(), OlmError::MissingDbKey)?;
+            let pickle_key = key32(peeked_pickle.unwrap(), OlmError::InvalidPickleKey)?;
+            let store = CipherStore::open(&store::db_path(db_dir), db_key.as_ref())?;
+            Ok((store, db_key, pickle_key))
+        }
+        (true, _, _) => Err(OlmError::MissingDbKey),
+        (false, _, _) => Err(OlmError::Store),
+    }
+}
+
 fn run_local_roundtrip_work(
     vault: &dyn KeyVault,
     db_dir: &Path,
 ) -> Result<RoundtripResult, OlmError> {
-    let db_key = key32(
-        vault
-            .get_or_create_db_key()
-            .map_err(|_| OlmError::MissingDbKey)?,
-        OlmError::MissingDbKey,
-    )?;
-    let pickle_key = key32(
-        vault
-            .get_or_create_pickle_key()
-            .map_err(|_| OlmError::InvalidPickleKey)?,
-        OlmError::InvalidPickleKey,
-    )?;
     let db_path = store::db_path(db_dir);
-    let mut store = CipherStore::open(&db_path, db_key.as_ref())?;
+    let (mut store, db_key, pickle_key) = open_store(vault, db_dir)?;
 
     let (alice, alice_otks, alice_fallbacks) = setup_account()?;
     let (mut bob, bob_otks, bob_fallbacks) = setup_account()?;
@@ -858,13 +982,33 @@ fn run_local_roundtrip_work(
         PROBE_AF,
         &pickle_key,
     )?;
+    let alice_fallback_session_id = alice_fallback_session.session_id();
+    let bob_fallback_session_id = bob_fallback_session.session_id();
     let bf = encrypt_bound(&mut bob_fallback_session, &bob_pin, &alice_pin, PROBE_BF)?;
+    persist_state(
+        &mut store,
+        &bob,
+        ACCOUNT_BOB,
+        &bob_fallback_session,
+        &alice_pin,
+        &pickle_key,
+        PERSIST_AFTER_REPLY,
+    )?;
     decrypt_bound(
         &mut alice_fallback_session,
         &bf,
         &bob_pin,
         &alice_pin,
         PROBE_BF,
+    )?;
+    persist_state(
+        &mut store,
+        &alice,
+        ACCOUNT_ALICE,
+        &alice_fallback_session,
+        &bob_pin,
+        &pickle_key,
+        PERSIST_AFTER_DECRYPT,
     )?;
 
     drop(alice);
@@ -891,11 +1035,37 @@ fn run_local_roundtrip_work(
 
     let mut alice_session = restore_session(&alice_session_pickle, &pickle_key)?;
     let mut bob_session = restore_session(&bob_session_pickle, &pickle_key)?;
+    let alice_fallback_pickle = store
+        .load_session(ACCOUNT_ALICE, &alice_fallback_session_id)?
+        .ok_or(OlmError::Store)?
+        .pickle;
+    let bob_fallback_pickle = store
+        .load_session(ACCOUNT_BOB, &bob_fallback_session_id)?
+        .ok_or(OlmError::Store)?
+        .pickle;
+    let mut alice_fallback_session = restore_session(&alice_fallback_pickle, &pickle_key)?;
+    let mut bob_fallback_session = restore_session(&bob_fallback_pickle, &pickle_key)?;
 
     let a2 = encrypt_bound(&mut alice_session, &alice_pin, &bob_pin, PROBE_A2)?;
     decrypt_bound(&mut bob_session, &a2, &alice_pin, &bob_pin, PROBE_A2)?;
     let b2 = encrypt_bound(&mut bob_session, &bob_pin, &alice_pin, PROBE_B2)?;
     decrypt_bound(&mut alice_session, &b2, &bob_pin, &alice_pin, PROBE_B2)?;
+    let af2 = encrypt_bound(&mut alice_fallback_session, &alice_pin, &bob_pin, PROBE_A2)?;
+    decrypt_bound(
+        &mut bob_fallback_session,
+        &af2,
+        &alice_pin,
+        &bob_pin,
+        PROBE_A2,
+    )?;
+    let bf2 = encrypt_bound(&mut bob_fallback_session, &bob_pin, &alice_pin, PROBE_B2)?;
+    decrypt_bound(
+        &mut alice_fallback_session,
+        &bf2,
+        &bob_pin,
+        &alice_pin,
+        PROBE_B2,
+    )?;
 
     persist_state(
         &mut store,
@@ -915,11 +1085,29 @@ fn run_local_roundtrip_work(
         &pickle_key,
         PERSIST_RESTORED_PEER,
     )?;
+    persist_state(
+        &mut store,
+        &alice_restored,
+        ACCOUNT_ALICE,
+        &alice_fallback_session,
+        &bob_pin,
+        &pickle_key,
+        PERSIST_AFTER_DECRYPT,
+    )?;
+    persist_state(
+        &mut store,
+        &bob_restored,
+        ACCOUNT_BOB,
+        &bob_fallback_session,
+        &alice_pin,
+        &pickle_key,
+        PERSIST_RESTORED_PEER,
+    )?;
 
     Ok(RoundtripResult {
         ok: true,
         duration_ms: 0,
-        messages_roundtripped: 6,
+        messages_roundtripped: 8,
         accounts_created: 2,
         one_time_keys,
         fallback_keys,
@@ -1070,7 +1258,7 @@ mod tests {
         let result = run_local_roundtrip(vault.clone(), dir.path().to_string_lossy().into_owned())
             .expect("roundtrip");
         assert!(result.ok);
-        assert_eq!(result.messages_roundtripped, 6);
+        assert_eq!(result.messages_roundtripped, 8);
         assert_eq!(result.accounts_created, 2);
         assert!(result.one_time_keys >= 2);
         assert_eq!(result.fallback_keys, 2);
@@ -1356,24 +1544,55 @@ mod tests {
         }
     }
 
+    fn signed_valid_until(record: &str) -> u64 {
+        let (obj, _) = strip_signatures(record).unwrap();
+        field_str(&obj, "valid_until")
+            .unwrap()
+            .parse()
+            .expect("valid_until")
+    }
+
     #[test]
     fn rejects_expired_valid_until() {
         let (bob, _, _) = setup_account().expect("bob");
         let bob_pin =
             verify_identity(&publish_identity(&bob, ACCOUNT_BOB).unwrap(), ACCOUNT_BOB).unwrap();
         let (otk_id, otk_key) = first_public_otk(&bob).expect("otk");
-        let expired =
-            publish_prekey_until(&bob, ACCOUNT_BOB, &otk_id, otk_key, TYPE_OTK, "100").unwrap();
+        let record = publish_prekey(&bob, ACCOUNT_BOB, &otk_id, otk_key, TYPE_OTK).unwrap();
+        let until = signed_valid_until(&record);
+        assert!(
+            until > unix_now(),
+            "OTK valid_until must be a real timestamp"
+        );
+        assert!(until - unix_now() <= OTK_VALID_SECS + 5, "OTK TTL is 24h");
+        assert!(verify_prekey_at(&record, &bob_pin, TYPE_OTK, until - 1).is_ok());
         assert!(matches!(
-            verify_prekey_at(&expired, &bob_pin, TYPE_OTK, 200),
+            verify_prekey_at(&record, &bob_pin, TYPE_OTK, until),
             Err(OlmError::Expired)
         ));
-        let future =
-            publish_prekey_until(&bob, ACCOUNT_BOB, &otk_id, otk_key, TYPE_OTK, "9999999999")
-                .unwrap();
-        assert!(verify_prekey_at(&future, &bob_pin, TYPE_OTK, 200).is_ok());
-        let none = publish_prekey(&bob, ACCOUNT_BOB, &otk_id, otk_key, TYPE_OTK).unwrap();
-        assert!(verify_prekey_at(&none, &bob_pin, TYPE_OTK, 200).is_ok());
+        assert!(matches!(
+            verify_prekey_at(&record, &bob_pin, TYPE_OTK, until + 1),
+            Err(OlmError::Expired)
+        ));
+        let (fallback_id, fallback_key) = first_public_fallback(&bob).expect("fallback");
+        let fallback =
+            publish_prekey(&bob, ACCOUNT_BOB, &fallback_id, fallback_key, TYPE_FALLBACK).unwrap();
+        let fallback_until = signed_valid_until(&fallback);
+        assert!(fallback_until > unix_now());
+        assert!(
+            fallback_until - unix_now() >= FALLBACK_VALID_SECS - 5,
+            "fallback TTL is 7 days"
+        );
+        let none = publish_prekey_until(
+            &bob,
+            ACCOUNT_BOB,
+            &otk_id,
+            otk_key,
+            TYPE_OTK,
+            VALID_UNTIL_NONE,
+        )
+        .unwrap();
+        assert!(verify_prekey_at(&none, &bob_pin, TYPE_OTK, until + 1).is_ok());
     }
 
     #[test]
@@ -1593,5 +1812,331 @@ mod tests {
             PROBE_A1,
         );
         assert!(matches!(replayed, Err(OlmError::Replay)));
+    }
+
+    #[test]
+    fn pin_survives_reopen_and_blocks_identity_swap() {
+        let mut env = TestEnv::new();
+        let (alice, mut bob, alice_pin, bob_pin) = alice_and_bob();
+        let (otk_id, otk_key) = first_public_otk(&bob).expect("otk");
+        let otk = verify_prekey(
+            &publish_prekey(&bob, ACCOUNT_BOB, &otk_id, otk_key, TYPE_OTK).unwrap(),
+            &bob_pin,
+            TYPE_OTK,
+        )
+        .unwrap();
+        let mut alice_session = alice
+            .create_outbound_session(SessionConfig::version_1(), bob_pin.curve25519, otk.key)
+            .expect("outbound");
+        let first = encrypt_bound(&mut alice_session, &alice_pin, &bob_pin, PROBE_A1).expect("a1");
+        inbound(&mut env, &mut bob, &alice_pin, &bob_pin, &first, PROBE_A1).expect("first");
+        env.reopen();
+        let loaded = env
+            .store
+            .load_pin(ACCOUNT_ALICE)
+            .expect("load pin")
+            .expect("pin present");
+        assert_eq!(loaded.ed25519, alice_pin.ed25519.to_base64());
+        assert_eq!(loaded.curve25519, alice_pin.curve25519.to_base64());
+
+        let (eve, _, _, _) = alice_and_bob();
+        let eve_as_alice = PinnedIdentity {
+            account_id: ACCOUNT_ALICE.to_string(),
+            ed25519: eve.ed25519_key(),
+            curve25519: eve.curve25519_key(),
+        };
+        let (otk2_id, otk2_key) = first_public_otk(&bob).expect("otk2");
+        let otk2 = verify_prekey(
+            &publish_prekey(&bob, ACCOUNT_BOB, &otk2_id, otk2_key, TYPE_OTK).unwrap(),
+            &bob_pin,
+            TYPE_OTK,
+        )
+        .unwrap();
+        let mut eve_session = eve
+            .create_outbound_session(SessionConfig::version_1(), bob_pin.curve25519, otk2.key)
+            .expect("eve outbound");
+        let swapped =
+            encrypt_bound(&mut eve_session, &eve_as_alice, &bob_pin, PROBE_A2).expect("eve");
+        let before = bob.one_time_keys().len();
+        let rejected = inbound(
+            &mut env,
+            &mut bob,
+            &eve_as_alice,
+            &bob_pin,
+            &swapped,
+            PROBE_A2,
+        );
+        assert!(matches!(rejected, Err(OlmError::IdentityMismatch)));
+        assert_eq!(bob.one_time_keys().len(), before);
+    }
+
+    #[test]
+    fn deleting_seen_record_does_not_reopen_replay() {
+        let mut env = TestEnv::new();
+        let (alice, mut bob, alice_pin, bob_pin) = alice_and_bob();
+        let (otk_id, otk_key) = first_public_otk(&bob).expect("otk");
+        let otk = verify_prekey(
+            &publish_prekey(&bob, ACCOUNT_BOB, &otk_id, otk_key, TYPE_OTK).unwrap(),
+            &bob_pin,
+            TYPE_OTK,
+        )
+        .unwrap();
+        let mut alice_session = alice
+            .create_outbound_session(SessionConfig::version_1(), bob_pin.curve25519, otk.key)
+            .expect("outbound");
+        let prekey = encrypt_bound(&mut alice_session, &alice_pin, &bob_pin, PROBE_A1).expect("a1");
+        let session_id = match &prekey {
+            OlmMessage::PreKey(p) => p.session_id(),
+            OlmMessage::Normal(_) => panic!("prekey"),
+        };
+        inbound(&mut env, &mut bob, &alice_pin, &bob_pin, &prekey, PROBE_A1).expect("first");
+        env.store
+            .delete_session(ACCOUNT_BOB, &session_id)
+            .expect("drop session");
+        env.store.delete_seen(&session_id).expect("drop seen");
+        let replayed = inbound(&mut env, &mut bob, &alice_pin, &bob_pin, &prekey, PROBE_A1);
+        assert!(matches!(replayed, Err(OlmError::Store)));
+        assert!(env
+            .store
+            .load_session(ACCOUNT_BOB, &session_id)
+            .expect("load")
+            .is_none());
+
+        env.store.drop_seen_table().expect("drop table");
+        let replayed_table = inbound(&mut env, &mut bob, &alice_pin, &bob_pin, &prekey, PROBE_A1);
+        assert!(matches!(replayed_table, Err(OlmError::Store)));
+    }
+
+    #[test]
+    fn rejects_identity_swap_on_fallback() {
+        let (bob, _, _) = setup_account().expect("bob");
+        let (eve, _, _) = setup_account().expect("eve");
+        let bob_pin =
+            verify_identity(&publish_identity(&bob, ACCOUNT_BOB).unwrap(), ACCOUNT_BOB).unwrap();
+        let (eve_fb_id, eve_fb_key) = first_public_fallback(&eve).expect("eve fallback");
+        let eve_as_bob =
+            publish_prekey(&eve, ACCOUNT_BOB, &eve_fb_id, eve_fb_key, TYPE_FALLBACK).unwrap();
+        assert!(matches!(
+            verify_prekey(&eve_as_bob, &bob_pin, TYPE_FALLBACK),
+            Err(OlmError::IdentityMismatch)
+        ));
+        let eve_as_eve =
+            publish_prekey(&eve, "eve", &eve_fb_id, eve_fb_key, TYPE_FALLBACK).unwrap();
+        assert!(matches!(
+            verify_prekey(&eve_as_eve, &bob_pin, TYPE_FALLBACK),
+            Err(OlmError::IdentityMismatch)
+        ));
+    }
+
+    #[test]
+    fn replay_of_existing_session_reuses_and_does_not_create_another() {
+        let mut env = TestEnv::new();
+        let (alice, mut bob, alice_pin, bob_pin) = alice_and_bob();
+        let (otk_id, otk_key) = first_public_otk(&bob).expect("otk");
+        let otk = verify_prekey(
+            &publish_prekey(&bob, ACCOUNT_BOB, &otk_id, otk_key, TYPE_OTK).unwrap(),
+            &bob_pin,
+            TYPE_OTK,
+        )
+        .unwrap();
+        let mut alice_session = alice
+            .create_outbound_session(SessionConfig::version_1(), bob_pin.curve25519, otk.key)
+            .expect("outbound");
+        let prekey = encrypt_bound(&mut alice_session, &alice_pin, &bob_pin, PROBE_A1).expect("a1");
+        inbound(&mut env, &mut bob, &alice_pin, &bob_pin, &prekey, PROBE_A1).expect("first");
+        let otks = bob.one_time_keys().len();
+        let replayed = inbound(&mut env, &mut bob, &alice_pin, &bob_pin, &prekey, PROBE_A1);
+        assert!(
+            matches!(replayed, Err(OlmError::Decrypt) | Err(OlmError::Replay)),
+            "duplicate PreKey with the session still present must not open a second session"
+        );
+        assert_eq!(bob.one_time_keys().len(), otks);
+        assert_eq!(
+            env.store
+                .session_count(ACCOUNT_BOB, ACCOUNT_ALICE)
+                .expect("sessions"),
+            1
+        );
+    }
+
+    #[test]
+    fn fallback_replay_rejected_after_reopen() {
+        let mut env = TestEnv::new();
+        let (alice, mut bob, alice_pin, bob_pin) = alice_and_bob();
+        let (fallback_id, fallback_key) = first_public_fallback(&bob).expect("fallback");
+        let fallback = verify_prekey(
+            &publish_prekey(&bob, ACCOUNT_BOB, &fallback_id, fallback_key, TYPE_FALLBACK).unwrap(),
+            &bob_pin,
+            TYPE_FALLBACK,
+        )
+        .unwrap();
+        let mut alice_session = alice
+            .create_outbound_session(SessionConfig::version_1(), bob_pin.curve25519, fallback.key)
+            .expect("outbound");
+        let prekey = encrypt_bound(&mut alice_session, &alice_pin, &bob_pin, PROBE_AF).expect("af");
+        let session_id = match &prekey {
+            OlmMessage::PreKey(p) => p.session_id(),
+            OlmMessage::Normal(_) => panic!("prekey"),
+        };
+        inbound(&mut env, &mut bob, &alice_pin, &bob_pin, &prekey, PROBE_AF).expect("first");
+        env.store
+            .delete_session(ACCOUNT_BOB, &session_id)
+            .expect("drop");
+        env.reopen();
+        let mut bob_restored = restore_account(
+            &env.store
+                .load_account(ACCOUNT_BOB)
+                .unwrap()
+                .expect("bob pickle"),
+            &env.pickle_key,
+        )
+        .expect("restore bob");
+        let replayed = inbound(
+            &mut env,
+            &mut bob_restored,
+            &alice_pin,
+            &bob_pin,
+            &prekey,
+            PROBE_AF,
+        );
+        assert!(matches!(replayed, Err(OlmError::Replay)));
+    }
+
+    #[test]
+    fn fail_closed_when_database_exists_without_key() {
+        let dir = TempDir::new();
+        let vault = MemoryKeyVault::new();
+        let (store, _, _) = open_store(vault.as_ref(), dir.path()).expect("first use");
+        drop(store);
+        assert!(store::db_file_exists(dir.path()));
+        vault.wipe().expect("wipe keys");
+        assert!(matches!(
+            open_store(vault.as_ref(), dir.path()),
+            Err(OlmError::MissingDbKey)
+        ));
+        assert!(store::db_file_exists(dir.path()));
+        assert!(vault.peek_db_key().unwrap().is_none());
+    }
+
+    #[test]
+    fn fail_closed_when_key_exists_without_database() {
+        let dir = TempDir::new();
+        let vault = MemoryKeyVault::new();
+        let _ = vault.get_or_create_db_key().expect("db key");
+        let _ = vault.get_or_create_pickle_key().expect("pickle key");
+        assert!(!store::db_file_exists(dir.path()));
+        assert!(matches!(
+            open_store(vault.as_ref(), dir.path()),
+            Err(OlmError::Store)
+        ));
+        assert!(!store::db_file_exists(dir.path()));
+        assert!(vault.peek_db_key().unwrap().is_some());
+        assert!(vault.peek_pickle_key().unwrap().is_some());
+    }
+
+    #[test]
+    fn trigger_between_writes_does_not_leave_partial_inbound_state() {
+        let mut env = TestEnv::new();
+        let (alice, mut bob, alice_pin, bob_pin) = alice_and_bob();
+        let (otk_id, otk_key) = first_public_otk(&bob).expect("otk");
+        let otk = verify_prekey(
+            &publish_prekey(&bob, ACCOUNT_BOB, &otk_id, otk_key, TYPE_OTK).unwrap(),
+            &bob_pin,
+            TYPE_OTK,
+        )
+        .unwrap();
+        let mut alice_session = alice
+            .create_outbound_session(SessionConfig::version_1(), bob_pin.curve25519, otk.key)
+            .expect("outbound");
+        let first = encrypt_bound(&mut alice_session, &alice_pin, &bob_pin, PROBE_A1).expect("a1");
+        inbound(&mut env, &mut bob, &alice_pin, &bob_pin, &first, PROBE_A1).expect("first");
+        let otks_after_first = bob.one_time_keys().len();
+        let pin_after_first = env.store.pin_count().expect("pins");
+
+        let (otk2_id, otk2_key) = first_public_otk(&bob).expect("otk2");
+        let otk2 = verify_prekey(
+            &publish_prekey(&bob, ACCOUNT_BOB, &otk2_id, otk2_key, TYPE_OTK).unwrap(),
+            &bob_pin,
+            TYPE_OTK,
+        )
+        .unwrap();
+        let mut alice_session2 = alice
+            .create_outbound_session(SessionConfig::version_1(), bob_pin.curve25519, otk2.key)
+            .expect("outbound2");
+        let second =
+            encrypt_bound(&mut alice_session2, &alice_pin, &bob_pin, PROBE_A2).expect("a2");
+        let second_id = match &second {
+            OlmMessage::PreKey(p) => p.session_id(),
+            OlmMessage::Normal(_) => panic!("prekey"),
+        };
+        env.store
+            .inject_abort_after_insert("seen_sessions")
+            .expect("trigger");
+        let failed = inbound(&mut env, &mut bob, &alice_pin, &bob_pin, &second, PROBE_A2);
+        env.store.clear_injected_abort().expect("clear");
+        assert!(matches!(failed, Err(OlmError::Store)));
+        assert_eq!(bob.one_time_keys().len(), otks_after_first);
+        assert!(!env.store.is_seen(&second_id).expect("not seen"));
+        assert_eq!(env.store.receipt_count(&second_id).expect("receipts"), 0);
+        assert_eq!(env.store.pin_count().expect("pins"), pin_after_first);
+        assert_eq!(
+            env.store
+                .session_count(ACCOUNT_BOB, ACCOUNT_ALICE)
+                .expect("sessions"),
+            1
+        );
+    }
+
+    #[test]
+    fn concurrent_prekeys_leave_consistent_state() {
+        let env = TestEnv::new();
+        let (alice, bob, alice_pin, bob_pin) = alice_and_bob();
+        let mut messages = Vec::new();
+        let otks: Vec<_> = bob.one_time_keys().into_iter().take(2).collect();
+        assert_eq!(otks.len(), 2);
+        for (otk_id, otk_key) in otks {
+            let otk = verify_prekey(
+                &publish_prekey(&bob, ACCOUNT_BOB, &otk_id.to_base64(), otk_key, TYPE_OTK).unwrap(),
+                &bob_pin,
+                TYPE_OTK,
+            )
+            .unwrap();
+            let mut alice_session = alice
+                .create_outbound_session(SessionConfig::version_1(), bob_pin.curve25519, otk.key)
+                .expect("outbound");
+            let prekey =
+                encrypt_bound(&mut alice_session, &alice_pin, &bob_pin, PROBE_A1).expect("enc");
+            messages.push(prekey);
+        }
+        let store = std::sync::Mutex::new(env.store);
+        let bob = std::sync::Mutex::new(bob);
+        let pickle_key = env.pickle_key;
+        std::thread::scope(|scope| {
+            for message in &messages {
+                scope.spawn(|| {
+                    let mut bob = bob.lock().expect("bob");
+                    let mut store = store.lock().expect("store");
+                    inbound_prekey(
+                        &mut bob,
+                        &mut store,
+                        &alice_pin,
+                        &bob_pin,
+                        message,
+                        PROBE_A1,
+                        &pickle_key,
+                    )
+                    .expect("inbound");
+                });
+            }
+        });
+        let store = store.into_inner().expect("store");
+        assert_eq!(
+            store
+                .session_count(ACCOUNT_BOB, ACCOUNT_ALICE)
+                .expect("sessions"),
+            2
+        );
+        assert_eq!(store.seen_count().expect("seen"), 2);
+        assert_eq!(store.pin_count().expect("pins"), 1);
     }
 }

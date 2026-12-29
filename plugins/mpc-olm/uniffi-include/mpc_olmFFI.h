@@ -259,7 +259,21 @@ typedef void (*UniffiCallbackInterfaceKeyVaultMethod1)(uint64_t, RustBuffer* _No
 #endif
 #ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_KEY_VAULT_METHOD2
 #define UNIFFI_FFIDEF_CALLBACK_INTERFACE_KEY_VAULT_METHOD2
-typedef void (*UniffiCallbackInterfaceKeyVaultMethod2)(uint64_t, void* _Nonnull, 
+typedef void (*UniffiCallbackInterfaceKeyVaultMethod2)(uint64_t, RustBuffer* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_KEY_VAULT_METHOD3
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_KEY_VAULT_METHOD3
+typedef void (*UniffiCallbackInterfaceKeyVaultMethod3)(uint64_t, RustBuffer* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_KEY_VAULT_METHOD4
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_KEY_VAULT_METHOD4
+typedef void (*UniffiCallbackInterfaceKeyVaultMethod4)(uint64_t, void* _Nonnull, 
         RustCallStatus *_Nonnull uniffiCallStatus
     );
 
@@ -269,9 +283,11 @@ typedef void (*UniffiCallbackInterfaceKeyVaultMethod2)(uint64_t, void* _Nonnull,
 typedef struct UniffiVTableCallbackInterfaceKeyVault {
     UniffiCallbackInterfaceFree _Nonnull uniffiFree;
     UniffiCallbackInterfaceClone _Nonnull uniffiClone;
-    UniffiCallbackInterfaceKeyVaultMethod0 _Nonnull getOrCreateDbKey;
-    UniffiCallbackInterfaceKeyVaultMethod1 _Nonnull getOrCreatePickleKey;
-    UniffiCallbackInterfaceKeyVaultMethod2 _Nonnull wipe;
+    UniffiCallbackInterfaceKeyVaultMethod0 _Nonnull peekDbKey;
+    UniffiCallbackInterfaceKeyVaultMethod1 _Nonnull peekPickleKey;
+    UniffiCallbackInterfaceKeyVaultMethod2 _Nonnull getOrCreateDbKey;
+    UniffiCallbackInterfaceKeyVaultMethod3 _Nonnull getOrCreatePickleKey;
+    UniffiCallbackInterfaceKeyVaultMethod4 _Nonnull wipe;
 } UniffiVTableCallbackInterfaceKeyVault;
 
 #endif
@@ -288,6 +304,16 @@ void uniffi_mpc_olm_fn_free_keyvault(uint64_t handle, RustCallStatus *_Nonnull o
 #ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_INIT_CALLBACK_VTABLE_KEYVAULT
 #define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_INIT_CALLBACK_VTABLE_KEYVAULT
 void uniffi_mpc_olm_fn_init_callback_vtable_keyvault(const UniffiVTableCallbackInterfaceKeyVault* _Nonnull vtable
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_KEYVAULT_PEEK_DB_KEY
+#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_KEYVAULT_PEEK_DB_KEY
+RustBuffer uniffi_mpc_olm_fn_method_keyvault_peek_db_key(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_KEYVAULT_PEEK_PICKLE_KEY
+#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_KEYVAULT_PEEK_PICKLE_KEY
+RustBuffer uniffi_mpc_olm_fn_method_keyvault_peek_pickle_key(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_KEYVAULT_GET_OR_CREATE_DB_KEY
@@ -329,6 +355,16 @@ RustBuffer uniffi_mpc_olm_fn_method_memorykeyvault_get_or_create_db_key(uint64_t
 #ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_MEMORYKEYVAULT_GET_OR_CREATE_PICKLE_KEY
 #define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_MEMORYKEYVAULT_GET_OR_CREATE_PICKLE_KEY
 RustBuffer uniffi_mpc_olm_fn_method_memorykeyvault_get_or_create_pickle_key(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_MEMORYKEYVAULT_PEEK_DB_KEY
+#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_MEMORYKEYVAULT_PEEK_DB_KEY
+RustBuffer uniffi_mpc_olm_fn_method_memorykeyvault_peek_db_key(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_MEMORYKEYVAULT_PEEK_PICKLE_KEY
+#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_MEMORYKEYVAULT_PEEK_PICKLE_KEY
+RustBuffer uniffi_mpc_olm_fn_method_memorykeyvault_peek_pickle_key(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_MEMORYKEYVAULT_WIPE
@@ -607,6 +643,18 @@ uint16_t uniffi_mpc_olm_checksum_func_run_local_roundtrip(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_KEYVAULT_PEEK_DB_KEY
+#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_KEYVAULT_PEEK_DB_KEY
+uint16_t uniffi_mpc_olm_checksum_method_keyvault_peek_db_key(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_KEYVAULT_PEEK_PICKLE_KEY
+#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_KEYVAULT_PEEK_PICKLE_KEY
+uint16_t uniffi_mpc_olm_checksum_method_keyvault_peek_pickle_key(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_KEYVAULT_GET_OR_CREATE_DB_KEY
 #define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_KEYVAULT_GET_OR_CREATE_DB_KEY
 uint16_t uniffi_mpc_olm_checksum_method_keyvault_get_or_create_db_key(void
@@ -634,6 +682,18 @@ uint16_t uniffi_mpc_olm_checksum_method_memorykeyvault_get_or_create_db_key(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_MEMORYKEYVAULT_GET_OR_CREATE_PICKLE_KEY
 #define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_MEMORYKEYVAULT_GET_OR_CREATE_PICKLE_KEY
 uint16_t uniffi_mpc_olm_checksum_method_memorykeyvault_get_or_create_pickle_key(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_MEMORYKEYVAULT_PEEK_DB_KEY
+#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_MEMORYKEYVAULT_PEEK_DB_KEY
+uint16_t uniffi_mpc_olm_checksum_method_memorykeyvault_peek_db_key(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_MEMORYKEYVAULT_PEEK_PICKLE_KEY
+#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_MEMORYKEYVAULT_PEEK_PICKLE_KEY
+uint16_t uniffi_mpc_olm_checksum_method_memorykeyvault_peek_pickle_key(void
     
 );
 #endif

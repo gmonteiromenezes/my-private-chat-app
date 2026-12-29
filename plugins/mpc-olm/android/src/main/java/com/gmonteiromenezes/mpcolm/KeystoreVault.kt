@@ -8,7 +8,6 @@ import android.util.AtomicFile
 import uniffi.mpc_olm.KeyVault
 import uniffi.mpc_olm.StoreException
 import java.io.File
-import java.io.FileOutputStream
 import java.security.KeyStore
 import java.security.SecureRandom
 import javax.crypto.Cipher
@@ -26,11 +25,16 @@ class KeystoreVault(context: Context) : KeyVault {
     private val dbKeyFile = "db_key.wrap"
     private val pickleKeyFile = "pickle_key.wrap"
 
+    override fun peekDbKey(): ByteArray? = readWrapped(dbKeyFile)
+
+    override fun peekPickleKey(): ByteArray? = readWrapped(pickleKeyFile)
+
     override fun getOrCreateDbKey(): ByteArray = getOrCreate(dbKeyFile)
 
     override fun getOrCreatePickleKey(): ByteArray = getOrCreate(pickleKeyFile)
 
     override fun wipe() {
+        ProbeCleanup.deleteLegacyOlmProbeFiles(dir)
         deleteWrapFile(dbKeyFile)
         deleteWrapFile(pickleKeyFile)
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE)
@@ -69,7 +73,7 @@ class KeystoreVault(context: Context) : KeyVault {
             payload = ByteArray(iv.size + ciphertext.size)
             System.arraycopy(iv, 0, payload, 0, iv.size)
             System.arraycopy(ciphertext, 0, payload, iv.size, ciphertext.size)
-            writeAtomically(File(dir, fileName), payload)
+            ProbeCleanup.writeAtomically(File(dir, fileName), payload)
         } finally {
             aad.fill(0)
             iv?.fill(0)
@@ -108,24 +112,7 @@ class KeystoreVault(context: Context) : KeyVault {
     }
 
     private fun deleteWrapFile(fileName: String) {
-        val file = File(dir, fileName)
-        if (file.exists() && !file.delete()) {
-            throw StoreException.DeleteFailed()
-        }
-    }
-
-    private fun writeAtomically(file: File, payload: ByteArray) {
-        val atomic = AtomicFile(file)
-        var stream: FileOutputStream? = null
-        try {
-            stream = atomic.startWrite()
-            stream.write(payload)
-            atomic.finishWrite(stream)
-            stream = null
-        } catch (_error: Exception) {
-            stream?.let { atomic.failWrite(it) }
-            throw StoreException.WriteFailed()
-        }
+        ProbeCleanup.deleteWrapFile(File(dir, fileName))
     }
 
     private fun getExistingKey(): SecretKey {

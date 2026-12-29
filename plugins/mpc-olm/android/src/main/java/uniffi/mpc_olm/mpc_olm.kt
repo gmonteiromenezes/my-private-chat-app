@@ -717,27 +717,39 @@ internal interface UniffiCallbackInterfaceKeyVaultMethod1 : com.sun.jna.Callback
     fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceKeyVaultMethod2 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
+}
+internal interface UniffiCallbackInterfaceKeyVaultMethod3 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,)
+}
+internal interface UniffiCallbackInterfaceKeyVaultMethod4 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
-@Structure.FieldOrder("uniffiFree", "uniffiClone", "getOrCreateDbKey", "getOrCreatePickleKey", "wipe")
+@Structure.FieldOrder("uniffiFree", "uniffiClone", "peekDbKey", "peekPickleKey", "getOrCreateDbKey", "getOrCreatePickleKey", "wipe")
 internal open class UniffiVTableCallbackInterfaceKeyVault(
     @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
     @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
-    @JvmField internal var `getOrCreateDbKey`: UniffiCallbackInterfaceKeyVaultMethod0? = null,
-    @JvmField internal var `getOrCreatePickleKey`: UniffiCallbackInterfaceKeyVaultMethod1? = null,
-    @JvmField internal var `wipe`: UniffiCallbackInterfaceKeyVaultMethod2? = null,
+    @JvmField internal var `peekDbKey`: UniffiCallbackInterfaceKeyVaultMethod0? = null,
+    @JvmField internal var `peekPickleKey`: UniffiCallbackInterfaceKeyVaultMethod1? = null,
+    @JvmField internal var `getOrCreateDbKey`: UniffiCallbackInterfaceKeyVaultMethod2? = null,
+    @JvmField internal var `getOrCreatePickleKey`: UniffiCallbackInterfaceKeyVaultMethod3? = null,
+    @JvmField internal var `wipe`: UniffiCallbackInterfaceKeyVaultMethod4? = null,
 ) : Structure() {
     class UniffiByValue(
         `uniffiFree`: UniffiCallbackInterfaceFree? = null,
         `uniffiClone`: UniffiCallbackInterfaceClone? = null,
-        `getOrCreateDbKey`: UniffiCallbackInterfaceKeyVaultMethod0? = null,
-        `getOrCreatePickleKey`: UniffiCallbackInterfaceKeyVaultMethod1? = null,
-        `wipe`: UniffiCallbackInterfaceKeyVaultMethod2? = null,
-    ): UniffiVTableCallbackInterfaceKeyVault(`uniffiFree`,`uniffiClone`,`getOrCreateDbKey`,`getOrCreatePickleKey`,`wipe`,), Structure.ByValue
+        `peekDbKey`: UniffiCallbackInterfaceKeyVaultMethod0? = null,
+        `peekPickleKey`: UniffiCallbackInterfaceKeyVaultMethod1? = null,
+        `getOrCreateDbKey`: UniffiCallbackInterfaceKeyVaultMethod2? = null,
+        `getOrCreatePickleKey`: UniffiCallbackInterfaceKeyVaultMethod3? = null,
+        `wipe`: UniffiCallbackInterfaceKeyVaultMethod4? = null,
+    ): UniffiVTableCallbackInterfaceKeyVault(`uniffiFree`,`uniffiClone`,`peekDbKey`,`peekPickleKey`,`getOrCreateDbKey`,`getOrCreatePickleKey`,`wipe`,), Structure.ByValue
 
    internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceKeyVault) {
         `uniffiFree` = other.`uniffiFree`
         `uniffiClone` = other.`uniffiClone`
+        `peekDbKey` = other.`peekDbKey`
+        `peekPickleKey` = other.`peekPickleKey`
         `getOrCreateDbKey` = other.`getOrCreateDbKey`
         `getOrCreatePickleKey` = other.`getOrCreatePickleKey`
         `wipe` = other.`wipe`
@@ -771,6 +783,10 @@ internal object IntegrityCheckingUniffiLib {
     internal fun ensureInitialized() = Unit
     external fun uniffi_mpc_olm_checksum_func_run_local_roundtrip(
     ): Int
+    external fun uniffi_mpc_olm_checksum_method_keyvault_peek_db_key(
+    ): Int
+    external fun uniffi_mpc_olm_checksum_method_keyvault_peek_pickle_key(
+    ): Int
     external fun uniffi_mpc_olm_checksum_method_keyvault_get_or_create_db_key(
     ): Int
     external fun uniffi_mpc_olm_checksum_method_keyvault_get_or_create_pickle_key(
@@ -780,6 +796,10 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_mpc_olm_checksum_method_memorykeyvault_get_or_create_db_key(
     ): Int
     external fun uniffi_mpc_olm_checksum_method_memorykeyvault_get_or_create_pickle_key(
+    ): Int
+    external fun uniffi_mpc_olm_checksum_method_memorykeyvault_peek_db_key(
+    ): Int
+    external fun uniffi_mpc_olm_checksum_method_memorykeyvault_peek_pickle_key(
     ): Int
     external fun uniffi_mpc_olm_checksum_method_memorykeyvault_wipe(
     ): Int
@@ -813,6 +833,10 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_mpc_olm_fn_init_callback_vtable_keyvault(`vtable`: UniffiVTableCallbackInterfaceKeyVault,
     ): Unit
+    external fun uniffi_mpc_olm_fn_method_keyvault_peek_db_key(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_mpc_olm_fn_method_keyvault_peek_pickle_key(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_mpc_olm_fn_method_keyvault_get_or_create_db_key(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_mpc_olm_fn_method_keyvault_get_or_create_pickle_key(`ptr`: Long,uniffi_out_err: Pointer, 
@@ -828,6 +852,10 @@ internal object UniffiLib {
     external fun uniffi_mpc_olm_fn_method_memorykeyvault_get_or_create_db_key(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_mpc_olm_fn_method_memorykeyvault_get_or_create_pickle_key(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_mpc_olm_fn_method_memorykeyvault_peek_db_key(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_mpc_olm_fn_method_memorykeyvault_peek_pickle_key(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_mpc_olm_fn_method_memorykeyvault_wipe(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
@@ -955,19 +983,31 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_mpc_olm_checksum_func_run_local_roundtrip() and 0xFFFF) != 41141) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_mpc_olm_checksum_method_keyvault_get_or_create_db_key() and 0xFFFF) != 59706) {
+    if ((lib.uniffi_mpc_olm_checksum_method_keyvault_peek_db_key() and 0xFFFF) != 62458) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_mpc_olm_checksum_method_keyvault_get_or_create_pickle_key() and 0xFFFF) != 52859) {
+    if ((lib.uniffi_mpc_olm_checksum_method_keyvault_peek_pickle_key() and 0xFFFF) != 36236) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_mpc_olm_checksum_method_keyvault_wipe() and 0xFFFF) != 39887) {
+    if ((lib.uniffi_mpc_olm_checksum_method_keyvault_get_or_create_db_key() and 0xFFFF) != 15883) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_mpc_olm_checksum_method_keyvault_get_or_create_pickle_key() and 0xFFFF) != 63180) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_mpc_olm_checksum_method_keyvault_wipe() and 0xFFFF) != 48557) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_mpc_olm_checksum_method_memorykeyvault_get_or_create_db_key() and 0xFFFF) != 65108) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_mpc_olm_checksum_method_memorykeyvault_get_or_create_pickle_key() and 0xFFFF) != 49762) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_mpc_olm_checksum_method_memorykeyvault_peek_db_key() and 0xFFFF) != 30067) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_mpc_olm_checksum_method_memorykeyvault_peek_pickle_key() and 0xFFFF) != 56041) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_mpc_olm_checksum_method_memorykeyvault_wipe() and 0xFFFF) != 36354) {
@@ -1411,6 +1451,18 @@ public object FfiConverterByteArray: FfiConverterRustBuffer<ByteArray> {
  */
 public interface KeyVault {
     
+    /**
+     * Read the existing key. Returns `None` if it was never created.
+     * Must not generate a key.
+     */
+    fun `peekDbKey`(): kotlin.ByteArray?
+    
+    fun `peekPickleKey`(): kotlin.ByteArray?
+    
+    /**
+     * Create on first use only. Callers must not invoke this when a database
+     * already exists without a key (fail closed).
+     */
     fun `getOrCreateDbKey`(): kotlin.ByteArray
     
     fun `getOrCreatePickleKey`(): kotlin.ByteArray
@@ -1531,6 +1583,42 @@ open class KeyVaultImpl: Disposable, AutoCloseable, KeyVault
     }
 
     
+    /**
+     * Read the existing key. Returns `None` if it was never created.
+     * Must not generate a key.
+     */
+    @Throws(StoreException::class)override fun `peekDbKey`(): kotlin.ByteArray? {
+            return FfiConverterOptionalByteArray.lift(
+    callWithHandle {
+    uniffiRustCallWithError(StoreException) { _status ->
+    UniffiLib.uniffi_mpc_olm_fn_method_keyvault_peek_db_key(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(StoreException::class)override fun `peekPickleKey`(): kotlin.ByteArray? {
+            return FfiConverterOptionalByteArray.lift(
+    callWithHandle {
+    uniffiRustCallWithError(StoreException) { _status ->
+    UniffiLib.uniffi_mpc_olm_fn_method_keyvault_peek_pickle_key(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Create on first use only. Callers must not invoke this when a database
+     * already exists without a key (fail closed).
+     */
     @Throws(StoreException::class)override fun `getOrCreateDbKey`(): kotlin.ByteArray {
             return FfiConverterByteArray.lift(
     callWithHandle {
@@ -1589,7 +1677,39 @@ open class KeyVaultImpl: Disposable, AutoCloseable, KeyVault
 
 // Put the implementation in an object so we don't pollute the top-level namespace
 internal object uniffiCallbackInterfaceKeyVault {
-    internal object `getOrCreateDbKey`: UniffiCallbackInterfaceKeyVaultMethod0 {
+    internal object `peekDbKey`: UniffiCallbackInterfaceKeyVaultMethod0 {
+        override fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeKeyVault.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`peekDbKey`(
+                )
+            }
+            val writeReturn = { value: kotlin.ByteArray? -> uniffiOutReturn.setValue(FfiConverterOptionalByteArray.lower(value)) }
+            uniffiTraitInterfaceCallWithError(
+                uniffiCallStatus,
+                makeCall,
+                writeReturn,
+                { e: StoreException -> FfiConverterTypeStoreError.lower(e) }
+            )
+        }
+    }
+    internal object `peekPickleKey`: UniffiCallbackInterfaceKeyVaultMethod1 {
+        override fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeKeyVault.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`peekPickleKey`(
+                )
+            }
+            val writeReturn = { value: kotlin.ByteArray? -> uniffiOutReturn.setValue(FfiConverterOptionalByteArray.lower(value)) }
+            uniffiTraitInterfaceCallWithError(
+                uniffiCallStatus,
+                makeCall,
+                writeReturn,
+                { e: StoreException -> FfiConverterTypeStoreError.lower(e) }
+            )
+        }
+    }
+    internal object `getOrCreateDbKey`: UniffiCallbackInterfaceKeyVaultMethod2 {
         override fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeKeyVault.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -1605,7 +1725,7 @@ internal object uniffiCallbackInterfaceKeyVault {
             )
         }
     }
-    internal object `getOrCreatePickleKey`: UniffiCallbackInterfaceKeyVaultMethod1 {
+    internal object `getOrCreatePickleKey`: UniffiCallbackInterfaceKeyVaultMethod3 {
         override fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: RustBuffer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeKeyVault.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -1621,7 +1741,7 @@ internal object uniffiCallbackInterfaceKeyVault {
             )
         }
     }
-    internal object `wipe`: UniffiCallbackInterfaceKeyVaultMethod2 {
+    internal object `wipe`: UniffiCallbackInterfaceKeyVaultMethod4 {
         override fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeKeyVault.handleMap.get(uniffiHandle)
             val makeCall = { ->
@@ -1653,6 +1773,8 @@ internal object uniffiCallbackInterfaceKeyVault {
     internal var vtable = UniffiVTableCallbackInterfaceKeyVault.UniffiByValue(
         uniffiFree,
         uniffiClone,
+        `peekDbKey`,
+        `peekPickleKey`,
         `getOrCreateDbKey`,
         `getOrCreatePickleKey`,
         `wipe`,
@@ -1808,6 +1930,10 @@ public interface MemoryKeyVaultInterface {
     
     fun `getOrCreatePickleKey`(): kotlin.ByteArray
     
+    fun `peekDbKey`(): kotlin.ByteArray?
+    
+    fun `peekPickleKey`(): kotlin.ByteArray?
+    
     fun `wipe`()
     
     companion object
@@ -1952,6 +2078,34 @@ open class MemoryKeyVault: Disposable, AutoCloseable, MemoryKeyVaultInterface
     callWithHandle {
     uniffiRustCallWithError(StoreException) { _status ->
     UniffiLib.uniffi_mpc_olm_fn_method_memorykeyvault_get_or_create_pickle_key(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(StoreException::class)override fun `peekDbKey`(): kotlin.ByteArray? {
+            return FfiConverterOptionalByteArray.lift(
+    callWithHandle {
+    uniffiRustCallWithError(StoreException) { _status ->
+    UniffiLib.uniffi_mpc_olm_fn_method_memorykeyvault_peek_db_key(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(StoreException::class)override fun `peekPickleKey`(): kotlin.ByteArray? {
+            return FfiConverterOptionalByteArray.lift(
+    callWithHandle {
+    uniffiRustCallWithError(StoreException) { _status ->
+    UniffiLib.uniffi_mpc_olm_fn_method_memorykeyvault_peek_pickle_key(
         it,
         _status)
 }
@@ -2573,6 +2727,38 @@ public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?>
         } else {
             buf.put(1)
             FfiConverterString.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalByteArray: FfiConverterRustBuffer<kotlin.ByteArray?> {
+    override fun read(buf: ByteBuffer): kotlin.ByteArray? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterByteArray.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.ByteArray?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterByteArray.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.ByteArray?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterByteArray.write(value, buf)
         }
     }
 }
