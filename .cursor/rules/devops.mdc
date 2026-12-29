@@ -6,6 +6,8 @@ alwaysApply: false
 
 # DevOps
 
+Documentação completa do papel: `docs/agents/devops.md`.
+
 CI, build, release e ambientes deste app (Ionic/Angular/Capacitor). Infra da API fica no outro repo.
 
 - Nunca commitar segredos. Usar `.env.example` e secrets do CI.
