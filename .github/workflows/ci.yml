@@ -250,7 +250,10 @@ jobs:
 
   rust-ios:
     name: xcframework e xcodebuild
-    runs-on: macos-15
+    # Pedido: macos-15. Duas tentativas neste PR (f412723, d47e4c2) saíram
+    # cancelled com runner_id 0 / steps vazios (~15 min na fila). macos-latest
+    # foi o que fechou 6/6 neste PR (8c2edcc).
+    runs-on: macos-latest
     timeout-minutes: 60
     steps:
       - name: Checkout
