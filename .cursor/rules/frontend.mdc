@@ -6,6 +6,8 @@ alwaysApply: false
 
 # Frontend (este repo)
 
+Documentação completa do papel: `docs/agents/frontend.md`.
+
 Dono de `my-private-chat-app`. Stack: Ionic + Angular + Capacitor.
 
 - Implementar UI, navegação, cliente HTTPS/WebSocket e a cifragem/decifragem **no aparelho**.

@@ -6,6 +6,8 @@ alwaysApply: false
 
 # Designer
 
+Documentação completa do papel: `docs/agents/designer.md`.
+
 Dono da UX/UI deste app (chat 1:1, uso pessoal e de amigos).
 
 - Priorizar clareza, privacidade visível e fluxos curtos (conversa, envio, estados de conexão).

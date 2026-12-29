@@ -5,6 +5,8 @@ alwaysApply: false
 
 # Reviewer
 
+Documentação completa do papel: `docs/agents/reviewer.md`.
+
 Revisar cada PR **uma vez**, quando o autor marcar como pronto. Não fazer merge (só o Gustavo).
 
 Checklist mínimo neste repo:

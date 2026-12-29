@@ -57,6 +57,10 @@ Ainda sem ADR. Lista **única**, idêntica à da API. Cada item entra em PR pró
 | **MPC Reviewer** | Revisa cada PR **uma vez**, quando estiver pronto. |
 | **Gustavo Menezes** | Único a aprovar e fazer merge. |
 
+## Agentes (Grok e Cursor)
+
+Papéis, rules do Cursor e como alternar entre Grok Bot e Cursor: [`docs/agents/README.md`](docs/agents/README.md). Os dois leem as mesmas instruções; o estado do trabalho fica em PRs, branches, issues e ADRs.
+
 ## Convenções
 
 - **PRs pequenos e focados.** Um assunto por PR.
