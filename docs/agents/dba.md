@@ -42,7 +42,7 @@ Espera atribuição do MPC Team Lead. Trabalha com o MPC Backend Developer nas t
 ## Checklist antes de marcar o PR como pronto
 
 - PR pequeno e focado. Conventional Commit; branch a partir de `master`.
-- PR de código inclui testes (ou migração/revisão verificável).
+- PR de código inclui testes. PRs de banco também precisam de testes.
 - Nada de segredos, `.env`, chaves ou tokens.
 - Schema não persiste plaintext nem chaves privadas; metadados mínimos; timestamps em `timestamptz`.
 - Código que depende de ADR pendente (retenção, LGPD, etc.) está esperando.

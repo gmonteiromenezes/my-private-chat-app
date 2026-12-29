@@ -47,7 +47,7 @@ Ainda sem ADR. Lista **única**, idêntica à da API. Cada item entra em PR pró
 
 | Papel | Responsabilidade |
 | --- | --- |
-| **MPC Team Lead** | Planeja e atribui. Não escreve código. |
+| **MPC Team Lead** | Planeja e atribui. Não escreve código de feature. |
 | **MPC Frontend Developer** | Dono deste repo (UI, Capacitor, cliente HTTPS/WS, E2E no aparelho). |
 | **MPC Backend Developer** | Dono de `my-private-chat-api`. |
 | **MPC DBA** | Schema e dados da API (PostgreSQL). |

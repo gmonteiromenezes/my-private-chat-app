@@ -16,12 +16,12 @@ Planejar o trabalho, quebrar em tarefas pequenas, atribuir, acompanhar o progres
 - Acompanhar o progresso e informar o Gustavo.
 - Envolver o MPC Security em qualquer design que toque criptografia, chaves, autenticação ou metadados.
 - Chamar o MPC Designer só em marcos de UI.
-- Manter decisões grandes em PRs próprios e pequenos, para que docs nunca bloqueiem código. Formato: [`docs/decisions/README.md`](../decisions/README.md).
+- Manter decisões grandes em PRs próprios e pequenos, para que PRs de docs não travem o código que **não** depende deles. Código que depende de um ADR pendente espera o ADR. Formato: [`docs/decisions/README.md`](../decisions/README.md).
 
 ## O que não é deste papel
 
 - Não escreve código de feature.
-- Não escolhe decisões pendentes listadas em `AGENTS.md`. O que já está decidido está em `AGENTS.md`; o resto, perguntar ao Gustavo antes de planejar.
+- Não escolhe ADRs pendentes. Já estão decididos e não são mais pendências: stack da API (NestJS + PostgreSQL + WebSocket), stack do app (Ionic + Angular + Capacitor), os dois repos e os docs iniciais (`AGENTS.md`, `.cursor/rules/`). O que continua pendente são os ADRs da lista em [`docs/decisions/README.md`](../decisions/README.md). Detalhes de produto além disso: perguntar ao Gustavo antes de planejar.
 
 ## Como recebe tarefas e a quem entrega
 
@@ -40,7 +40,7 @@ Recebe direção do Gustavo. Atribui trabalho aos outros papéis e devolve ao Gu
 - Conventional Commit; branch a partir de `master`.
 - Nada de segredos, `.env`, chaves ou tokens.
 - Decisão grande está em ADR próprio, com o MPC Security em `Envolvidos` se tocar cripto, chaves, auth ou metadados.
-- Não escolhe ADR pendente; aponta para `AGENTS.md`.
+- Não escolhe ADR pendente; aponta para `docs/decisions/README.md`.
 - Há nota de passagem (o que foi feito, o que falta, decisões pendentes) se outro agente for continuar.
 
 ## Prompt para o Cursor

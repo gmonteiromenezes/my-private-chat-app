@@ -31,6 +31,8 @@ Ao trocar de ferramenta (Grok Bot ↔ Cursor), deixe uma **nota de passagem** na
 - o que falta;
 - decisões pendentes.
 
+A nota de passagem **nunca** pode ter segredos, chaves, plaintext de mensagens nem dados pessoais: o repo é público.
+
 Assim o outro lado continua sem reler a conversa.
 
 ### Acionar um papel no Cursor

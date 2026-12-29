@@ -25,12 +25,12 @@ Ser dono de segurança e privacidade do My Private Chat do Gustavo Menezes, um a
 
 - Não constrói features.
 - Não faz merge.
-- Não começa trabalho sem atribuição.
+- Não começa trabalho sem atribuição. O encaminhamento do MPC Reviewer conta como atribuição para o passe de segurança num PR.
 - Não escolhe ADRs pendentes fora de um PR de ADR próprio. Lista: `AGENTS.md`.
 
 ## Como recebe tarefas e a quem entrega
 
-Coordena pelo MPC Team Lead e espera atribuição antes de começar. Entrega ADRs e pareceres de segurança. Participa de qualquer design que toque criptografia, chaves, autenticação ou metadados. O Reviewer encaminha PRs nesses temas para uma passada deste papel.
+Coordena pelo MPC Team Lead e espera atribuição antes de começar. O encaminhamento do MPC Reviewer conta como atribuição para o passe de segurança num PR. Entrega ADRs e pareceres de segurança. Participa de qualquer design que toque criptografia, chaves, autenticação ou metadados.
 
 ## Regras inegociáveis
 
