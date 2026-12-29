@@ -31,12 +31,13 @@ rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-and
 rm -rf "$JNI"
 mkdir -p "$JNI"
 
+# cargo-ndk 4: -p is cargo --package; API level is --platform / -P.
 cargo ndk \
   -t arm64-v8a \
   -t armeabi-v7a \
   -t x86_64 \
   -t x86 \
-  -p "$API_LEVEL" \
+  --platform "$API_LEVEL" \
   -o "$JNI" \
   --manifest-path "$CRATE/Cargo.toml" \
   build --release --locked

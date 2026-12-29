@@ -194,7 +194,9 @@ jobs:
       - name: Cross-compile aarch64-linux-android
         env:
           ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
-        run: cargo ndk -t arm64-v8a -p 26 build --release --locked
+          ANDROID_NDK_ROOT: ${{ steps.setup-ndk.outputs.ndk-path }}
+        # cargo-ndk 4: -p is cargo --package; API level is --platform / -P.
+        run: cargo ndk -t arm64-v8a --platform 26 build --release --locked
 
   rust-ios:
     name: cargo build aarch64-apple-ios
