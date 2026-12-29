@@ -24,10 +24,10 @@ allow = [
     "Unicode-3.0",
     "Unicode-DFS-2016",
     "Zlib",
-    "Unlicense",
     "CC0-1.0",
 ]
 exceptions = [
+    { crate = "memchr", allow = ["Unlicense"] },
     { crate = "uniffi", allow = ["MPL-2.0"] },
     { crate = "uniffi_bindgen", allow = ["MPL-2.0"] },
     { crate = "uniffi_core", allow = ["MPL-2.0"] },

@@ -264,6 +264,13 @@ typedef void (*UniffiCallbackInterfaceSecureStoreMethod2)(uint64_t, RustBuffer, 
     );
 
 #endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_SECURE_STORE_METHOD3
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_SECURE_STORE_METHOD3
+typedef void (*UniffiCallbackInterfaceSecureStoreMethod3)(uint64_t, void* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
 #ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_SECURE_STORE
 #define UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_SECURE_STORE
 typedef struct UniffiVTableCallbackInterfaceSecureStore {
@@ -272,6 +279,7 @@ typedef struct UniffiVTableCallbackInterfaceSecureStore {
     UniffiCallbackInterfaceSecureStoreMethod0 _Nonnull put;
     UniffiCallbackInterfaceSecureStoreMethod1 _Nonnull get;
     UniffiCallbackInterfaceSecureStoreMethod2 _Nonnull delete;
+    UniffiCallbackInterfaceSecureStoreMethod3 _Nonnull reset;
 } UniffiVTableCallbackInterfaceSecureStore;
 
 #endif
@@ -306,6 +314,11 @@ RustBuffer uniffi_mpc_olm_fn_method_memorysecurestore_get(uint64_t ptr, RustBuff
 void uniffi_mpc_olm_fn_method_memorysecurestore_put(uint64_t ptr, RustBuffer key, RustBuffer value, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_MEMORYSECURESTORE_RESET
+#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_MEMORYSECURESTORE_RESET
+void uniffi_mpc_olm_fn_method_memorysecurestore_reset(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_CLONE_SECURESTORE
 #define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_CLONE_SECURESTORE
 uint64_t uniffi_mpc_olm_fn_clone_securestore(uint64_t handle, RustCallStatus *_Nonnull out_status
@@ -334,6 +347,11 @@ RustBuffer uniffi_mpc_olm_fn_method_securestore_get(uint64_t ptr, RustBuffer key
 #ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_SECURESTORE_DELETE
 #define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_SECURESTORE_DELETE
 void uniffi_mpc_olm_fn_method_securestore_delete(uint64_t ptr, RustBuffer key, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_SECURESTORE_RESET
+#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_SECURESTORE_RESET
+void uniffi_mpc_olm_fn_method_securestore_reset(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_FUNC_RUN_LOCAL_ROUNDTRIP
@@ -625,6 +643,12 @@ uint16_t uniffi_mpc_olm_checksum_method_memorysecurestore_put(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_MEMORYSECURESTORE_RESET
+#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_MEMORYSECURESTORE_RESET
+uint16_t uniffi_mpc_olm_checksum_method_memorysecurestore_reset(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_SECURESTORE_PUT
 #define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_SECURESTORE_PUT
 uint16_t uniffi_mpc_olm_checksum_method_securestore_put(void
@@ -640,6 +664,12 @@ uint16_t uniffi_mpc_olm_checksum_method_securestore_get(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_SECURESTORE_DELETE
 #define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_SECURESTORE_DELETE
 uint16_t uniffi_mpc_olm_checksum_method_securestore_delete(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_SECURESTORE_RESET
+#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_SECURESTORE_RESET
+uint16_t uniffi_mpc_olm_checksum_method_securestore_reset(void
     
 );
 #endif

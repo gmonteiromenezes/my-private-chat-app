@@ -607,6 +607,8 @@ public protocol MemorySecureStoreProtocol: AnyObject, Sendable {
     
     func put(key: String, value: String) throws 
     
+    func reset() throws 
+    
 }
 /**
  * In-memory store for unit tests and as a UniFFI object if a native host
@@ -702,6 +704,14 @@ open func put(key: String, value: String)throws   {try rustCallWithError(FfiConv
 }
 }
     
+open func reset()throws   {try rustCallWithError(FfiConverterTypeStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_mpc_olm_fn_method_memorysecurestore_reset(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
 
     
 }
@@ -765,6 +775,11 @@ public protocol SecureStore: AnyObject, Sendable {
     func get(key: String) throws  -> String?
     
     func delete(key: String) throws 
+    
+    /**
+     * Wipe this backend (probe entries and, on Android, the wrapping key).
+     */
+    func reset() throws 
     
 }
 /**
@@ -849,6 +864,17 @@ open func delete(key: String)throws   {try rustCallWithError(FfiConverterTypeSto
     uniffi_mpc_olm_fn_method_securestore_delete(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(key),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Wipe this backend (probe entries and, on Android, the wrapping key).
+     */
+open func reset()throws   {try rustCallWithError(FfiConverterTypeStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_mpc_olm_fn_method_securestore_reset(
+            self.uniffiCloneHandle(),uniffiCallStatus
     )
 }
 }
@@ -953,6 +979,30 @@ fileprivate struct UniffiCallbackInterfaceSecureStore {
                 }
                 return try uniffiObj.delete(
                      key: try FfiConverterString.lift(key)
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCallWithError(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn,
+                lowerError: FfiConverterTypeStoreError_lower
+            )
+        },
+        reset: { (
+            uniffiHandle: UInt64,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+
+            let makeCall: @Sendable () throws -> () = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterTypeSecureStore.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return try uniffiObj.reset(
                 )
             }
 
@@ -1448,6 +1498,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_mpc_olm_checksum_method_memorysecurestore_put() != 7565) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_mpc_olm_checksum_method_memorysecurestore_reset() != 24011) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_mpc_olm_checksum_method_securestore_put() != 38105) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -1455,6 +1508,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_mpc_olm_checksum_method_securestore_delete() != 3129) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_mpc_olm_checksum_method_securestore_reset() != 19556) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_mpc_olm_checksum_constructor_memorysecurestore_new() != 23680) {

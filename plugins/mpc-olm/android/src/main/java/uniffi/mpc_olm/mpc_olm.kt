@@ -719,13 +719,17 @@ internal interface UniffiCallbackInterfaceSecureStoreMethod1 : com.sun.jna.Callb
 internal interface UniffiCallbackInterfaceSecureStoreMethod2 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`key`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
-@Structure.FieldOrder("uniffiFree", "uniffiClone", "put", "get", "delete")
+internal interface UniffiCallbackInterfaceSecureStoreMethod3 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+}
+@Structure.FieldOrder("uniffiFree", "uniffiClone", "put", "get", "delete", "reset")
 internal open class UniffiVTableCallbackInterfaceSecureStore(
     @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
     @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
     @JvmField internal var `put`: UniffiCallbackInterfaceSecureStoreMethod0? = null,
     @JvmField internal var `get`: UniffiCallbackInterfaceSecureStoreMethod1? = null,
     @JvmField internal var `delete`: UniffiCallbackInterfaceSecureStoreMethod2? = null,
+    @JvmField internal var `reset`: UniffiCallbackInterfaceSecureStoreMethod3? = null,
 ) : Structure() {
     class UniffiByValue(
         `uniffiFree`: UniffiCallbackInterfaceFree? = null,
@@ -733,7 +737,8 @@ internal open class UniffiVTableCallbackInterfaceSecureStore(
         `put`: UniffiCallbackInterfaceSecureStoreMethod0? = null,
         `get`: UniffiCallbackInterfaceSecureStoreMethod1? = null,
         `delete`: UniffiCallbackInterfaceSecureStoreMethod2? = null,
-    ): UniffiVTableCallbackInterfaceSecureStore(`uniffiFree`,`uniffiClone`,`put`,`get`,`delete`,), Structure.ByValue
+        `reset`: UniffiCallbackInterfaceSecureStoreMethod3? = null,
+    ): UniffiVTableCallbackInterfaceSecureStore(`uniffiFree`,`uniffiClone`,`put`,`get`,`delete`,`reset`,), Structure.ByValue
 
    internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceSecureStore) {
         `uniffiFree` = other.`uniffiFree`
@@ -741,6 +746,7 @@ internal open class UniffiVTableCallbackInterfaceSecureStore(
         `put` = other.`put`
         `get` = other.`get`
         `delete` = other.`delete`
+        `reset` = other.`reset`
     }
 
 }
@@ -777,11 +783,15 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_mpc_olm_checksum_method_memorysecurestore_put(
     ): Int
+    external fun uniffi_mpc_olm_checksum_method_memorysecurestore_reset(
+    ): Int
     external fun uniffi_mpc_olm_checksum_method_securestore_put(
     ): Int
     external fun uniffi_mpc_olm_checksum_method_securestore_get(
     ): Int
     external fun uniffi_mpc_olm_checksum_method_securestore_delete(
+    ): Int
+    external fun uniffi_mpc_olm_checksum_method_securestore_reset(
     ): Int
     external fun uniffi_mpc_olm_checksum_constructor_memorysecurestore_new(
     ): Int
@@ -819,6 +829,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_mpc_olm_fn_method_memorysecurestore_put(`ptr`: Long,`key`: RustBuffer.ByValue,`value`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_mpc_olm_fn_method_memorysecurestore_reset(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_mpc_olm_fn_clone_securestore(`handle`: Long,uniffi_out_err: Pointer, 
     ): Long
     external fun uniffi_mpc_olm_fn_free_securestore(`handle`: Long,uniffi_out_err: Pointer, 
@@ -830,6 +842,8 @@ internal object UniffiLib {
     external fun uniffi_mpc_olm_fn_method_securestore_get(`ptr`: Long,`key`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_mpc_olm_fn_method_securestore_delete(`ptr`: Long,`key`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_mpc_olm_fn_method_securestore_reset(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_mpc_olm_fn_func_run_local_roundtrip(`store`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -964,6 +978,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_mpc_olm_checksum_method_memorysecurestore_put() and 0xFFFF) != 7565) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_mpc_olm_checksum_method_memorysecurestore_reset() and 0xFFFF) != 24011) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_mpc_olm_checksum_method_securestore_put() and 0xFFFF) != 38105) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -971,6 +988,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_mpc_olm_checksum_method_securestore_delete() and 0xFFFF) != 3129) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_mpc_olm_checksum_method_securestore_reset() and 0xFFFF) != 19556) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_mpc_olm_checksum_constructor_memorysecurestore_new() and 0xFFFF) != 23680) {
@@ -1398,6 +1418,8 @@ public interface MemorySecureStoreInterface {
     
     fun `put`(`key`: kotlin.String, `value`: kotlin.String)
     
+    fun `reset`()
+    
     companion object
 }
 
@@ -1566,6 +1588,19 @@ open class MemorySecureStore: Disposable, AutoCloseable, MemorySecureStoreInterf
     
 
     
+    @Throws(StoreException::class)override fun `reset`()
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(StoreException) { _status ->
+    UniffiLib.uniffi_mpc_olm_fn_method_memorysecurestore_reset(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    
 
     
 
@@ -1710,6 +1745,11 @@ public interface SecureStore {
     fun `get`(`key`: kotlin.String): kotlin.String?
     
     fun `delete`(`key`: kotlin.String)
+    
+    /**
+     * Wipe this backend (probe entries and, on Android, the wrapping key).
+     */
+    fun `reset`()
     
     companion object
 }
@@ -1869,6 +1909,22 @@ open class SecureStoreImpl: Disposable, AutoCloseable, SecureStore
     
 
     
+    /**
+     * Wipe this backend (probe entries and, on Android, the wrapping key).
+     */
+    @Throws(StoreException::class)override fun `reset`()
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(StoreException) { _status ->
+    UniffiLib.uniffi_mpc_olm_fn_method_securestore_reset(
+        it,
+        _status)
+}
+    }
+    
+    
+
+    
 
     
 
@@ -1938,6 +1994,22 @@ internal object uniffiCallbackInterfaceSecureStore {
             )
         }
     }
+    internal object `reset`: UniffiCallbackInterfaceSecureStoreMethod3 {
+        override fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeSecureStore.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`reset`(
+                )
+            }
+            val writeReturn = { _: Unit -> Unit }
+            uniffiTraitInterfaceCallWithError(
+                uniffiCallStatus,
+                makeCall,
+                writeReturn,
+                { e: StoreException -> FfiConverterTypeStoreError.lower(e) }
+            )
+        }
+    }
 
     internal object uniffiFree: UniffiCallbackInterfaceFree {
         override fun callback(handle: Long) {
@@ -1957,6 +2029,7 @@ internal object uniffiCallbackInterfaceSecureStore {
         `put`,
         `get`,
         `delete`,
+        `reset`,
     )
 
     // Registers the foreign callback with the Rust side.

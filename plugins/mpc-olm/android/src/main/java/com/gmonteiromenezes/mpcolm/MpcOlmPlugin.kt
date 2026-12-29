@@ -22,6 +22,8 @@ class MpcOlmPlugin : Plugin() {
             toJson(uniffiRunLocalRoundtrip(KeystoreStore(context)))
         } catch (error: Exception) {
             failure(codeFrom(error))
+        } catch (_error: LinkageError) {
+            failure("native_failed")
         }
         call.resolve(payload)
     }

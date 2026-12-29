@@ -107,6 +107,8 @@ pub trait SecureStore: Send + Sync {
     fn put(&self, key: String, value: String) -> Result<(), StoreError>;
     fn get(&self, key: String) -> Result<Option<String>, StoreError>;
     fn delete(&self, key: String) -> Result<(), StoreError>;
+    /// Wipe this backend (probe entries and, on Android, the wrapping key).
+    fn reset(&self) -> Result<(), StoreError>;
 }
 
 /// In-memory store for unit tests and as a UniFFI object if a native host
@@ -144,6 +146,12 @@ impl SecureStore for MemorySecureStore {
         map.remove(&key);
         Ok(())
     }
+
+    fn reset(&self) -> Result<(), StoreError> {
+        let mut map = self.inner.lock().map_err(|_| StoreError::DeleteFailed)?;
+        map.clear();
+        Ok(())
+    }
 }
 
 /// Public stats for the debug UI. No keys, pickles or plaintext.
@@ -170,24 +178,25 @@ struct SignedPreKey {
     key: Curve25519PublicKey,
 }
 
-struct ProbeCleanup<'a> {
-    store: &'a dyn SecureStore,
-}
-
-impl Drop for ProbeCleanup<'_> {
-    fn drop(&mut self) {
-        wipe_probe_keys(self.store);
-    }
-}
-
 fn roundtrip_lock() -> &'static Mutex<()> {
     static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
     LOCK.get_or_init(|| Mutex::new(()))
 }
 
-fn wipe_probe_keys(store: &dyn SecureStore) {
+fn wipe_probe_keys(store: &dyn SecureStore) -> Result<(), OlmError> {
+    let mut failed = false;
     for key in STORE_KEYS {
-        let _ = store.delete(key.to_string());
+        if store.delete(key.to_string()).is_err() {
+            failed = true;
+        }
+    }
+    if store.reset().is_err() {
+        failed = true;
+    }
+    if failed {
+        Err(OlmError::Store)
+    } else {
+        Ok(())
     }
 }
 
@@ -613,9 +622,19 @@ pub fn run_local_roundtrip(store: Arc<dyn SecureStore>) -> Result<RoundtripResul
 }
 
 fn run_local_roundtrip_inner(store: &dyn SecureStore) -> Result<RoundtripResult, OlmError> {
-    wipe_probe_keys(store);
-    let _cleanup = ProbeCleanup { store };
+    wipe_probe_keys(store)?;
+    let result = run_local_roundtrip_work(store);
+    let cleanup = wipe_probe_keys(store);
+    match result {
+        Ok(ok) => {
+            cleanup?;
+            Ok(ok)
+        }
+        Err(err) => Err(err),
+    }
+}
 
+fn run_local_roundtrip_work(store: &dyn SecureStore) -> Result<RoundtripResult, OlmError> {
     let (alice, alice_otks, alice_fallbacks) = setup_account()?;
     let (mut bob, bob_otks, bob_fallbacks) = setup_account()?;
     let one_time_keys = alice_otks.saturating_add(bob_otks);
@@ -838,6 +857,50 @@ mod tests {
         assert!(matches!(reply, OlmMessage::Normal(_)));
         decrypt_bound(&mut alice_session, &reply, &bob_pin, &alice_pin, PROBE_B1)
             .expect("decrypt b");
+    }
+
+    #[test]
+    fn rejects_tampered_ciphertext() {
+        let store = memory_store();
+        let (alice, mut bob, alice_pin, bob_pin) = alice_and_bob();
+        let (otk_id, otk_key) = first_public_otk(&bob).expect("otk");
+        let otk = verify_prekey(
+            &publish_prekey(&bob, ACCOUNT_BOB, &otk_id, otk_key, TYPE_OTK).unwrap(),
+            &bob_pin,
+            TYPE_OTK,
+        )
+        .unwrap();
+        let mut alice_session = alice
+            .create_outbound_session(SessionConfig::version_1(), bob_pin.curve25519, otk.key)
+            .expect("outbound");
+        let prekey = encrypt_bound(&mut alice_session, &alice_pin, &bob_pin, PROBE_A1).expect("a1");
+        let mut bob_session = inbound_from_prekey_expect(
+            &mut bob,
+            &alice_pin,
+            &bob_pin,
+            &prekey,
+            store.as_ref(),
+            PROBE_A1,
+        )
+        .expect("inbound");
+        let reply = encrypt_bound(&mut bob_session, &bob_pin, &alice_pin, PROBE_B1).expect("b1");
+        let (msg_type, mut ciphertext) = reply.to_parts();
+        let idx = ciphertext.len() / 2;
+        ciphertext[idx] ^= 0xff;
+        let rejected = match OlmMessage::from_parts(msg_type, &ciphertext) {
+            Err(_) => true,
+            Ok(tampered) => matches!(
+                decrypt_bound(
+                    &mut alice_session,
+                    &tampered,
+                    &bob_pin,
+                    &alice_pin,
+                    PROBE_B1
+                ),
+                Err(OlmError::Decrypt)
+            ),
+        };
+        assert!(rejected, "tampered Olm ciphertext must be rejected");
     }
 
     #[test]

@@ -1,11 +1,14 @@
 package com.gmonteiromenezes.mpcolm
 
 import android.content.Context
+import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import android.util.AtomicFile
 import uniffi.mpc_olm.SecureStore
 import uniffi.mpc_olm.StoreException
 import java.io.File
+import java.io.FileOutputStream
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -23,21 +26,29 @@ class KeystoreStore(context: Context) : SecureStore {
 
     override fun put(key: String, value: String) {
         val bytes = value.toByteArray(Charsets.UTF_8)
+        val aad = key.toByteArray(Charsets.UTF_8)
+        var iv: ByteArray? = null
+        var ciphertext: ByteArray? = null
+        var payload: ByteArray? = null
         try {
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
-            cipher.updateAAD(key.toByteArray(Charsets.UTF_8))
-            val iv = cipher.iv
-            val ciphertext = cipher.doFinal(bytes)
+            cipher.updateAAD(aad)
+            iv = cipher.iv
+            ciphertext = cipher.doFinal(bytes)
             if (!dir.exists() && !dir.mkdirs()) {
                 throw StoreException.WriteFailed()
             }
-            val payload = ByteArray(iv.size + ciphertext.size)
+            payload = ByteArray(iv.size + ciphertext.size)
             System.arraycopy(iv, 0, payload, 0, iv.size)
             System.arraycopy(ciphertext, 0, payload, iv.size, ciphertext.size)
-            fileFor(key).writeBytes(payload)
+            writeAtomically(fileFor(key), payload)
         } finally {
             bytes.fill(0)
+            aad.fill(0)
+            iv?.fill(0)
+            ciphertext?.fill(0)
+            payload?.fill(0)
         }
     }
 
@@ -46,20 +57,28 @@ class KeystoreStore(context: Context) : SecureStore {
         if (!file.exists()) {
             return null
         }
-        val payload = file.readBytes()
-        if (payload.size <= GCM_IV_LENGTH) {
-            throw StoreException.ReadFailed()
-        }
-        val iv = payload.copyOfRange(0, GCM_IV_LENGTH)
-        val ciphertext = payload.copyOfRange(GCM_IV_LENGTH, payload.size)
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.DECRYPT_MODE, getExistingKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
-        cipher.updateAAD(key.toByteArray(Charsets.UTF_8))
-        val plain = cipher.doFinal(ciphertext)
-        return try {
-            String(plain, Charsets.UTF_8)
+        val payload = AtomicFile(file).readFully()
+        val aad = key.toByteArray(Charsets.UTF_8)
+        var iv: ByteArray? = null
+        var ciphertext: ByteArray? = null
+        var plain: ByteArray? = null
+        try {
+            if (payload.size <= GCM_IV_LENGTH) {
+                throw StoreException.ReadFailed()
+            }
+            iv = payload.copyOfRange(0, GCM_IV_LENGTH)
+            ciphertext = payload.copyOfRange(GCM_IV_LENGTH, payload.size)
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.DECRYPT_MODE, getExistingKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
+            cipher.updateAAD(aad)
+            plain = cipher.doFinal(ciphertext)
+            return String(plain, Charsets.UTF_8)
         } finally {
-            plain.fill(0)
+            payload.fill(0)
+            aad.fill(0)
+            iv?.fill(0)
+            ciphertext?.fill(0)
+            plain?.fill(0)
         }
     }
 
@@ -67,6 +86,39 @@ class KeystoreStore(context: Context) : SecureStore {
         val file = fileFor(key)
         if (file.exists() && !file.delete()) {
             throw StoreException.DeleteFailed()
+        }
+    }
+
+    override fun reset() {
+        val files = dir.listFiles()
+        if (files != null) {
+            for (file in files) {
+                if (file.exists() && !file.delete()) {
+                    throw StoreException.DeleteFailed()
+                }
+            }
+        }
+        if (dir.exists() && !dir.delete()) {
+            throw StoreException.DeleteFailed()
+        }
+        val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE)
+        keyStore.load(null)
+        if (keyStore.containsAlias(keyAlias)) {
+            keyStore.deleteEntry(keyAlias)
+        }
+    }
+
+    private fun writeAtomically(file: File, payload: ByteArray) {
+        val atomic = AtomicFile(file)
+        var stream: FileOutputStream? = null
+        try {
+            stream = atomic.startWrite()
+            stream.write(payload)
+            atomic.finishWrite(stream)
+            stream = null
+        } catch (error: Exception) {
+            stream?.let { atomic.failWrite(it) }
+            throw StoreException.WriteFailed()
         }
     }
 
@@ -90,18 +142,20 @@ class KeystoreStore(context: Context) : SecureStore {
             return existing
         }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
-        generator.init(
-            KeyGenParameterSpec.Builder(
-                keyAlias,
-                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
-            )
-                .setKeySize(256)
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .setRandomizedEncryptionRequired(true)
-                .setUserAuthenticationRequired(false)
-                .build()
+        val builder = KeyGenParameterSpec.Builder(
+            keyAlias,
+            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
         )
+            .setKeySize(256)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setRandomizedEncryptionRequired(true)
+            // Protótipo: sem biometria/PIN neste probe (decisão só deste PR, não do ADR).
+            .setUserAuthenticationRequired(false)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            builder.setUnlockedDeviceRequired(true)
+        }
+        generator.init(builder.build())
         return generator.generateKey()
     }
 
