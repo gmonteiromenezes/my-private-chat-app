@@ -11,6 +11,17 @@
     />
     <meta name="format-detection" content="telephone=no" />
     <meta name="msapplication-tap-highlight" content="no" />
+    <!--
+      CSP para Ionic/Capacitor + live reload (`ng serve` / Vite HMR).
+      - capacitor: / ionic: / https://localhost / http://localhost: origens do WebView
+      - 'unsafe-inline' em style: Ionic usa estilos inline
+      - 'unsafe-eval', blob:, ws/wss e localhost:*: HMR do Vite em desenvolvimento
+      Live reload num aparelho: acrescente o IP da máquina em connect-src.
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self' capacitor: ionic: https://localhost http://localhost; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: capacitor: ionic: https://localhost http://localhost; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: capacitor: ionic: https://localhost http://localhost; font-src 'self' data:; connect-src 'self' ws: wss: http://localhost:* http://127.0.0.1:* https://localhost capacitor: ionic:; media-src 'self' data: blob:; object-src 'none'; base-uri 'self'"
+    />
     <link rel="icon" type="image/x-icon" href="favicon.ico" />
   </head>
   <body>

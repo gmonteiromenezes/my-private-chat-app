@@ -6,16 +6,18 @@ Este repositório está no scaffold inicial: uma tela placeholder. Criptografia,
 
 ## Stack
 
-- Ionic 8
-- Angular 20 (componentes standalone)
-- Capacitor 8
+- Ionic 9
+- Angular 22 (componentes standalone)
+- Capacitor 9
 
 ## Pré-requisitos
 
-- Node.js 22+
-- npm 10+
+- Node.js 24.15+ (ou 26+)
+- npm 11+
 - Para iOS: macOS com Xcode
 - Para Android: Android Studio
+
+O campo `engines.node` em `package.json` reflete o mínimo real da stack: Angular 22 e `@capacitor/core` 9 aceitam `^22.22.3 || ^24.15.0 || >=26.0.0`, mas o `@capacitor/cli` 9 exige `>=24.0.0`. A interseção é **Node.js 24.15+** (ou 26+).
 
 ## Instalar
 
@@ -30,6 +32,8 @@ npm start
 ```
 
 O app abre em `http://localhost:4200/`.
+
+O `src/index.html` define um Content-Security-Policy compatível com o WebView do Capacitor (`capacitor:`, `ionic:`, `https://localhost`) e com o live reload do `ng serve` (Vite HMR: `'unsafe-eval'`, `blob:`, `ws:`/`wss:`, `localhost`). Em um aparelho físico, acrescente o IP da máquina em `connect-src`.
 
 ## Lint
 
@@ -47,15 +51,15 @@ npm test
 
 ## iOS e Android (Capacitor)
 
-As pastas nativas `ios/` e `android/` **não** entram no repositório. Gere-as na máquina local depois do build web:
+Os projetos nativos `ios/` e `android/` entram no repositório (permissões, backup, privacidade). Artefatos de build (`Pods`, `.gradle`, `local.properties`, assets copiados pelo `cap sync`) ficam de fora, conforme os `.gitignore` de cada plataforma.
+
+`ios/` foi gerado neste Linux com o template SPM do Capacitor 9 (`npx cap add ios`); não usa CocoaPods. Compilar e abrir no Xcode continua exigindo macOS.
 
 ```bash
 npm run build
-npx cap add ios       # só na primeira vez, no macOS
-npx cap add android   # só na primeira vez
 npx cap sync
-npx cap open ios
-npx cap open android
+npx cap open ios       # macOS + Xcode
+npx cap open android   # Android Studio
 ```
 
 `npx cap sync` copia o build web para os projetos nativos. `npx cap open` abre o Xcode ou o Android Studio.

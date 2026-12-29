@@ -2,6 +2,9 @@
   "name": "my-private-chat-app",
   "version": "0.0.0",
   "private": true,
+  "engines": {
+    "node": "^24.15.0 || >=26.0.0"
+  },
   "scripts": {
     "ng": "ng",
     "start": "ng serve",
@@ -23,28 +26,28 @@
     ]
   },
   "dependencies": {
-    "@angular/common": "^20.3.0",
-    "@angular/compiler": "^20.3.0",
-    "@angular/core": "^20.3.0",
-    "@angular/forms": "^20.3.0",
-    "@angular/platform-browser": "^20.3.0",
-    "@angular/router": "^20.3.0",
-    "@capacitor/android": "^8.7.2",
-    "@capacitor/core": "^8.7.2",
-    "@capacitor/ios": "^8.7.2",
-    "@ionic/angular": "^8.8.22",
+    "@angular/common": "^22.3.4",
+    "@angular/compiler": "^22.3.4",
+    "@angular/core": "^22.3.4",
+    "@angular/forms": "^22.3.4",
+    "@angular/platform-browser": "^22.3.4",
+    "@angular/router": "^22.3.4",
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/core": "^9.2.1",
+    "@capacitor/ios": "^9.2.1",
+    "@ionic/angular": "^9.1.2",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0",
     "zone.js": "~0.15.0"
   },
   "devDependencies": {
-    "@angular/build": "^20.3.43",
-    "@angular/cli": "^20.3.43",
-    "@angular/compiler-cli": "^20.3.0",
-    "@capacitor/cli": "^8.7.2",
-    "@ionic/angular-toolkit": "^12.3.0",
+    "@angular/build": "^22.3.2",
+    "@angular/cli": "^22.3.2",
+    "@angular/compiler-cli": "^22.3.4",
+    "@capacitor/cli": "^9.2.1",
+    "@ionic/angular-toolkit": "^13.0.0",
     "@types/jasmine": "~5.1.0",
-    "angular-eslint": "20.7.0",
+    "angular-eslint": "22.9.0",
     "eslint": "^9.39.1",
     "jasmine-core": "~5.9.0",
     "karma": "~6.4.0",
@@ -52,7 +55,10 @@
     "karma-coverage": "~2.2.0",
     "karma-jasmine": "~5.1.0",
     "karma-jasmine-html-reporter": "~2.1.0",
-    "typescript": "~5.9.2",
-    "typescript-eslint": "8.46.4"
+    "typescript": "~6.0.0",
+    "typescript-eslint": "^8.79.0"
+  },
+  "overrides": {
+    "vite": ">=7.3.8"
   }
 }

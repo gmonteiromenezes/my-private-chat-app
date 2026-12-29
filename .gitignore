@@ -160,8 +160,12 @@ vite.config.ts.timestamp-*
 .angular/
 /out-tsc
 
-# Ionic / Capacitor (projetos nativos gerados localmente; não versionar)
+# Ionic
 www/
-ios/
-android/
 .ionic/
+
+# Native signing / certs (nunca versionar)
+*.jks
+*.keystore
+*.p12
+*.pem
