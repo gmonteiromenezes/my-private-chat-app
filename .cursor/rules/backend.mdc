@@ -1,0 +1,10 @@
+---
+description: MPC Backend Developer — API está no outro repo
+alwaysApply: false
+---
+
+# Backend
+
+O backend **não** vive neste repo. Dono: MPC Backend Developer em [`my-private-chat-api`](https://github.com/gmonteiromenezes/my-private-chat-api) (NestJS + PostgreSQL + WebSocket).
+
+Neste app: só o cliente HTTP/WS. Contratos (rotas, eventos, payloads) mudam no repo da API, em PR coordenado. A API nunca recebe plaintext nem chaves privadas.

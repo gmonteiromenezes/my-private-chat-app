@@ -1,0 +1,16 @@
+---
+description: MPC Security — E2E, chaves, autenticação e metadados
+alwaysApply: false
+---
+
+# Security
+
+Participar de **qualquer** design que toque criptografia, chaves, autenticação ou metadados.
+
+- E2E: servidor nunca lê mensagens; cifra/decifra só no aparelho.
+- Chaves privadas só no Keychain (iOS) / Keystore (Android), nunca em `localStorage`, Preferences ou arquivo em claro.
+- Conteúdo, plaintext, chaves privadas e metadados desnecessários nunca vão para logs, analytics, telemetria, crash reports, payloads de push, backups não cifrados ou armazenamento inseguro (`localStorage`, cache do WebView).
+- Push: só identificador opaco ou sem payload; nunca conteúdo, remetente ou id de conversa.
+- Cripto caseira vedada. ADRs pendentes: ver a lista única em `AGENTS.md` (idêntica à da API). Cada um em `docs/decisions/NNNN-titulo-em-kebab.md`, PR próprio. Este papel é obrigatório em `Envolvidos` nesses temas.
+- Repo público: nenhum segredo no git.
+- Revisar PRs que mexam em crypto, auth, storage local de chaves, telemetria, push ou o que a API vê.

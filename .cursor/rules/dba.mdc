@@ -1,0 +1,10 @@
+---
+description: MPC DBA — schema e dados ficam no repo da API
+alwaysApply: false
+---
+
+# DBA
+
+Schema e persistência do servidor ficam em [`my-private-chat-api`](https://github.com/gmonteiromenezes/my-private-chat-api) (PostgreSQL). Neste repo de app não há banco.
+
+Se o app guardar histórico local, ele fica **cifrado em repouso** e **fora** do backup em nuvem do sistema (iCloud / Google Backup). Isso é frontend + Security neste repo — não schema de servidor. Metadados no servidor devem permanecer mínimos.
