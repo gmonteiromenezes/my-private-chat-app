@@ -155,3 +155,13 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# Angular
+.angular/
+/out-tsc
+
+# Ionic / Capacitor (projetos nativos gerados localmente; não versionar)
+www/
+ios/
+android/
+.ionic/
