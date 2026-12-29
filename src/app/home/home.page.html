@@ -13,6 +13,8 @@
 
   <div class="placeholder">
     <p>Tela inicial (placeholder)</p>
-    <p><a routerLink="/debug/crypto">Debug cripto (protótipo Olm)</a></p>
+    @if (debugCrypto) {
+      <p><a routerLink="/debug/crypto">Debug cripto (protótipo Olm)</a></p>
+    }
   </div>
 </ion-content>

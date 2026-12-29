@@ -1144,6 +1144,11 @@ enum OlmError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
     case Rng
     case MissingOneTimeKey
     case MissingFallbackKey
+    case InvalidSignature
+    case IdentityMismatch
+    case Replay
+    case MalformedKey
+    case Busy
 
     
 
@@ -1186,6 +1191,11 @@ public struct FfiConverterTypeOlmError: FfiConverterRustBuffer {
         case 11: return .Rng
         case 12: return .MissingOneTimeKey
         case 13: return .MissingFallbackKey
+        case 14: return .InvalidSignature
+        case 15: return .IdentityMismatch
+        case 16: return .Replay
+        case 17: return .MalformedKey
+        case 18: return .Busy
 
          default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -1248,6 +1258,26 @@ public struct FfiConverterTypeOlmError: FfiConverterRustBuffer {
         
         case .MissingFallbackKey:
             writeInt(&buf, Int32(13))
+        
+        
+        case .InvalidSignature:
+            writeInt(&buf, Int32(14))
+        
+        
+        case .IdentityMismatch:
+            writeInt(&buf, Int32(15))
+        
+        
+        case .Replay:
+            writeInt(&buf, Int32(16))
+        
+        
+        case .MalformedKey:
+            writeInt(&buf, Int32(17))
+        
+        
+        case .Busy:
+            writeInt(&buf, Int32(18))
         
         }
     }

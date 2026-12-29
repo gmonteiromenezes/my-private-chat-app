@@ -7,10 +7,11 @@ Este é o protótipo de viabilidade do [ADR 0001](https://github.com/gmonteirome
 ## O que este crate faz
 
 - Cria duas contas Olm (Alice e Bob) com chaves de identidade, one-time keys e fallback.
+- Publica OTK e fallback assinadas (JSON canónico, Ed25519 da conta) e verifica antes de abrir sessão, com identidade Curve25519+Ed25519 fixada e vínculo remetente/destinatário no plaintext.
 - Estabelece sessão (mensagem `PreKey` Alice→Bob, depois Bob→Alice).
-- Repete o handshake com a chave de fallback.
-- Cifra o estado com `AccountPickle.encrypt` / `SessionPickle.encrypt` (chave de 32 bytes).
-- Grava a chave e os pickles **só** através de `SecureStore` (Keychain no iOS, Keystore+ficheiro no Android).
+- Repete o handshake com a chave de fallback e rejeita replay do `session_id`.
+- Cifra o estado com `AccountPickle.encrypt` / `SessionPickle.encrypt` (chave de 32 bytes, zeroizada nos caminhos de erro).
+- Grava a chave, os pickles e os `session_id` já vistos **só** através de `SecureStore` (Keychain no iOS, Keystore+ficheiro no Android).
 - Restaura, volta a trocar mensagens, apaga as entradas de prova.
 
 Nada disto atravessa a ponte JS: o plugin Capacitor devolve só `ok`, contagens e tempo.
@@ -19,7 +20,7 @@ Nada disto atravessa a ponte JS: o plugin Capacitor devolve só `ok`, contagens 
 
 | Peça | Versão |
 | --- | --- |
-| vodozemac | 0.12.0 (`default-features = false`, `precomputed-tables`) |
+| vodozemac | **=0.12.0** (`default-features = false`, `precomputed-tables`) |
 | uniffi | 0.33.0 |
 | rustc | 1.101.0 (MSRV do vodozemac: 1.96) |
 
@@ -28,10 +29,11 @@ Nada disto atravessa a ponte JS: o plugin Capacitor devolve só `ok`, contagens 
 ## Comandos
 
 ```bash
-cargo test --manifest-path native/mpc-olm/Cargo.toml
+cargo test --locked --manifest-path native/mpc-olm/Cargo.toml
 cargo fmt --manifest-path native/mpc-olm/Cargo.toml --all -- --check
-cargo clippy --manifest-path native/mpc-olm/Cargo.toml --all-targets -- -D warnings
+cargo clippy --locked --manifest-path native/mpc-olm/Cargo.toml --all-targets -- -D warnings
 cargo deny --manifest-path native/mpc-olm/Cargo.toml check licenses advisories
+cargo audit --file native/mpc-olm/Cargo.lock
 ```
 
 Libs nativas (não versionadas):

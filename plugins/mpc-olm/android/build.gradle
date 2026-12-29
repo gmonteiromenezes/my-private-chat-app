@@ -26,6 +26,9 @@ android {
         minSdkVersion rootProject.hasProperty('minSdkVersion') ? rootProject.ext.minSdkVersion : 26
         consumerProguardFiles "proguard-rules.pro"
     }
+    buildFeatures {
+        buildConfig true
+    }
     buildTypes {
         release {
             minifyEnabled false

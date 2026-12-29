@@ -21,4 +21,10 @@ describe('HomePage', () => {
   it('should create', () => {
     expect(component).toBeTruthy();
   });
+
+  it('shows the crypto debug link in development builds', () => {
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Debug cripto');
+    expect(component.debugCrypto).toBeTrue();
+  });
 });

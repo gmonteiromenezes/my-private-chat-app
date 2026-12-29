@@ -9,7 +9,7 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
 cd "$CRATE"
-cargo build --quiet
+cargo build --locked --quiet
 
 LIB=""
 for candidate in \
@@ -26,7 +26,7 @@ if [[ -z "$LIB" ]]; then
   exit 1
 fi
 
-cargo run --quiet --features bindgen --bin uniffi-bindgen -- generate \
+cargo run --locked --quiet --features bindgen --bin uniffi-bindgen -- generate \
   --library "$LIB" \
   --language kotlin \
   --language swift \

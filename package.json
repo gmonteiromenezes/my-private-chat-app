@@ -12,8 +12,8 @@
     "watch": "ng build --watch --configuration development",
     "test": "ng test --watch=false --browsers=ChromeHeadlessNoSandbox",
     "lint": "ng lint",
-    "test:rust": "cargo test --manifest-path native/mpc-olm/Cargo.toml",
-    "lint:rust": "cargo fmt --manifest-path native/mpc-olm/Cargo.toml --all -- --check && cargo clippy --manifest-path native/mpc-olm/Cargo.toml --all-targets -- -D warnings"
+    "test:rust": "cargo test --locked --manifest-path native/mpc-olm/Cargo.toml",
+    "lint:rust": "cargo fmt --manifest-path native/mpc-olm/Cargo.toml --all -- --check && cargo clippy --locked --manifest-path native/mpc-olm/Cargo.toml --all-targets -- -D warnings"
   },
   "prettier": {
     "printWidth": 100,

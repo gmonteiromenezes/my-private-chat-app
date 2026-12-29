@@ -19,9 +19,9 @@ rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
 
 "$ROOT/scripts/generate-uniffi.sh"
 
-cargo build --manifest-path "$CRATE/Cargo.toml" --release --target aarch64-apple-ios
-cargo build --manifest-path "$CRATE/Cargo.toml" --release --target aarch64-apple-ios-sim
-cargo build --manifest-path "$CRATE/Cargo.toml" --release --target x86_64-apple-ios
+cargo build --locked --manifest-path "$CRATE/Cargo.toml" --release --target aarch64-apple-ios
+cargo build --locked --manifest-path "$CRATE/Cargo.toml" --release --target aarch64-apple-ios-sim
+cargo build --locked --manifest-path "$CRATE/Cargo.toml" --release --target x86_64-apple-ios
 
 SIM_DIR="$(mktemp -d)"
 trap 'rm -rf "$SIM_DIR"' EXIT

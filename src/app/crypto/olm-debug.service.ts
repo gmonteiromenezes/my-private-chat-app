@@ -16,6 +16,11 @@ const ALLOWED_ERROR_CODES = new Set([
   'rng',
   'missing_one_time_key',
   'missing_fallback_key',
+  'invalid_signature',
+  'identity_mismatch',
+  'replay',
+  'malformed_key',
+  'busy',
   'unavailable',
   'native_failed',
 ]);

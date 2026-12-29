@@ -14,6 +14,10 @@ import uniffi.mpc_olm.runLocalRoundtrip as uniffiRunLocalRoundtrip
 class MpcOlmPlugin : Plugin() {
     @PluginMethod
     fun runLocalRoundtrip(call: PluginCall) {
+        if (!BuildConfig.DEBUG) {
+            call.resolve(failure("unavailable"))
+            return
+        }
         val payload = try {
             toJson(uniffiRunLocalRoundtrip(KeystoreStore(context)))
         } catch (error: Exception) {
@@ -63,6 +67,11 @@ class MpcOlmPlugin : Plugin() {
             is OlmException.Rng -> "rng"
             is OlmException.MissingOneTimeKey -> "missing_one_time_key"
             is OlmException.MissingFallbackKey -> "missing_fallback_key"
+            is OlmException.InvalidSignature -> "invalid_signature"
+            is OlmException.IdentityMismatch -> "identity_mismatch"
+            is OlmException.Replay -> "replay"
+            is OlmException.MalformedKey -> "malformed_key"
+            is OlmException.Busy -> "busy"
             is StoreException -> "store"
             else -> "native_failed"
         }

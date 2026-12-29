@@ -39,7 +39,7 @@ cargo ndk \
   -p "$API_LEVEL" \
   -o "$JNI" \
   --manifest-path "$CRATE/Cargo.toml" \
-  build --release
+  build --release --locked
 
 echo "jniLibs prontos em $JNI"
 echo "Depois: npm run build && npx cap sync android && npx cap open android"

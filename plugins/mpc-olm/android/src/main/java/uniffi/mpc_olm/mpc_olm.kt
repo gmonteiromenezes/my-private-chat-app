@@ -2162,6 +2162,36 @@ sealed class OlmException: kotlin.Exception() {
             get() = ""
     }
     
+    class InvalidSignature(
+        ) : OlmException() {
+        override val message
+            get() = ""
+    }
+    
+    class IdentityMismatch(
+        ) : OlmException() {
+        override val message
+            get() = ""
+    }
+    
+    class Replay(
+        ) : OlmException() {
+        override val message
+            get() = ""
+    }
+    
+    class MalformedKey(
+        ) : OlmException() {
+        override val message
+            get() = ""
+    }
+    
+    class Busy(
+        ) : OlmException() {
+        override val message
+            get() = ""
+    }
+    
 
     
 
@@ -2194,6 +2224,11 @@ public object FfiConverterTypeOlmError : FfiConverterRustBuffer<OlmException> {
             11 -> OlmException.Rng()
             12 -> OlmException.MissingOneTimeKey()
             13 -> OlmException.MissingFallbackKey()
+            14 -> OlmException.InvalidSignature()
+            15 -> OlmException.IdentityMismatch()
+            16 -> OlmException.Replay()
+            17 -> OlmException.MalformedKey()
+            18 -> OlmException.Busy()
             else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
         }
     }
@@ -2252,6 +2287,26 @@ public object FfiConverterTypeOlmError : FfiConverterRustBuffer<OlmException> {
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
             )
+            is OlmException.InvalidSignature -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+            )
+            is OlmException.IdentityMismatch -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+            )
+            is OlmException.Replay -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+            )
+            is OlmException.MalformedKey -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+            )
+            is OlmException.Busy -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+            )
         }
     }
 
@@ -2307,6 +2362,26 @@ public object FfiConverterTypeOlmError : FfiConverterRustBuffer<OlmException> {
             }
             is OlmException.MissingFallbackKey -> {
                 buf.putInt(13)
+                Unit
+            }
+            is OlmException.InvalidSignature -> {
+                buf.putInt(14)
+                Unit
+            }
+            is OlmException.IdentityMismatch -> {
+                buf.putInt(15)
+                Unit
+            }
+            is OlmException.Replay -> {
+                buf.putInt(16)
+                Unit
+            }
+            is OlmException.MalformedKey -> {
+                buf.putInt(17)
+                Unit
+            }
+            is OlmException.Busy -> {
+                buf.putInt(18)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }

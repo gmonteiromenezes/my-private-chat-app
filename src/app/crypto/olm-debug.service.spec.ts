@@ -69,4 +69,20 @@ describe('sanitizeOlmResult', () => {
     expect(result.messagesRoundtripped).toBe(0);
     expect(result.ok).toBeFalse();
   });
+
+  it('keeps opaque security error codes', () => {
+    for (const errorCode of ['invalid_signature', 'identity_mismatch', 'replay', 'malformed_key']) {
+      const result = sanitizeOlmResult({
+        ok: false,
+        durationMs: 1,
+        messagesRoundtripped: 0,
+        accountsCreated: 0,
+        oneTimeKeys: 0,
+        fallbackKeys: 0,
+        persisted: false,
+        errorCode,
+      });
+      expect(result.errorCode).toBe(errorCode);
+    }
+  });
 });

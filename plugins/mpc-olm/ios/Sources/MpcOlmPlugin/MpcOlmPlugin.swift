@@ -10,12 +10,16 @@ public class MpcOlmPlugin: CAPPlugin, CAPBridgedPlugin {
     ]
 
     @objc func runLocalRoundtrip(_ call: CAPPluginCall) {
+#if DEBUG
         do {
             let result = try runLocalRoundtrip(store: KeychainStore())
             call.resolve(Self.payload(from: result))
         } catch {
             call.resolve(Self.failure(code: Self.code(from: error)))
         }
+#else
+        call.resolve(Self.failure(code: "unavailable"))
+#endif
     }
 
     private static func payload(from result: RoundtripResult) -> [String: Any] {
@@ -63,6 +67,11 @@ public class MpcOlmPlugin: CAPPlugin, CAPBridgedPlugin {
             case .Rng: return "rng"
             case .MissingOneTimeKey: return "missing_one_time_key"
             case .MissingFallbackKey: return "missing_fallback_key"
+            case .InvalidSignature: return "invalid_signature"
+            case .IdentityMismatch: return "identity_mismatch"
+            case .Replay: return "replay"
+            case .MalformedKey: return "malformed_key"
+            case .Busy: return "busy"
             }
         }
         if error is StoreError {

@@ -15,6 +15,7 @@ import javax.crypto.spec.GCMParameterSpec
 /**
  * Android Keystore AES-GCM wrap around probe pickles stored in noBackupFilesDir.
  * The wrapping key never leaves the Keystore. File contents are ciphertext only.
+ * AES-GCM AAD is the store entry name so ciphertext cannot be moved across keys.
  */
 class KeystoreStore(context: Context) : SecureStore {
     private val dir = File(context.noBackupFilesDir, "mpc-olm-probe")
@@ -22,17 +23,22 @@ class KeystoreStore(context: Context) : SecureStore {
 
     override fun put(key: String, value: String) {
         val bytes = value.toByteArray(Charsets.UTF_8)
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
-        val iv = cipher.iv
-        val ciphertext = cipher.doFinal(bytes)
-        if (!dir.exists() && !dir.mkdirs()) {
-            throw StoreException.WriteFailed()
+        try {
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+            cipher.updateAAD(key.toByteArray(Charsets.UTF_8))
+            val iv = cipher.iv
+            val ciphertext = cipher.doFinal(bytes)
+            if (!dir.exists() && !dir.mkdirs()) {
+                throw StoreException.WriteFailed()
+            }
+            val payload = ByteArray(iv.size + ciphertext.size)
+            System.arraycopy(iv, 0, payload, 0, iv.size)
+            System.arraycopy(ciphertext, 0, payload, iv.size, ciphertext.size)
+            fileFor(key).writeBytes(payload)
+        } finally {
+            bytes.fill(0)
         }
-        val payload = ByteArray(iv.size + ciphertext.size)
-        System.arraycopy(iv, 0, payload, 0, iv.size)
-        System.arraycopy(ciphertext, 0, payload, iv.size, ciphertext.size)
-        fileFor(key).writeBytes(payload)
     }
 
     override fun get(key: String): String? {
@@ -47,9 +53,14 @@ class KeystoreStore(context: Context) : SecureStore {
         val iv = payload.copyOfRange(0, GCM_IV_LENGTH)
         val ciphertext = payload.copyOfRange(GCM_IV_LENGTH, payload.size)
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
+        cipher.init(Cipher.DECRYPT_MODE, getExistingKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
+        cipher.updateAAD(key.toByteArray(Charsets.UTF_8))
         val plain = cipher.doFinal(ciphertext)
-        return String(plain, Charsets.UTF_8)
+        return try {
+            String(plain, Charsets.UTF_8)
+        } finally {
+            plain.fill(0)
+        }
     }
 
     override fun delete(key: String) {
@@ -62,6 +73,13 @@ class KeystoreStore(context: Context) : SecureStore {
     private fun fileFor(key: String): File {
         val safe = key.replace(Regex("[^A-Za-z0-9._-]"), "_")
         return File(dir, safe)
+    }
+
+    private fun getExistingKey(): SecretKey {
+        val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE)
+        keyStore.load(null)
+        return keyStore.getKey(keyAlias, null) as? SecretKey
+            ?: throw StoreException.ReadFailed()
     }
 
     private fun getOrCreateKey(): SecretKey {
