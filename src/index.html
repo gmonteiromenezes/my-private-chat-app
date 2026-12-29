@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>My Private Chat</title>
+    <base href="/" />
+    <meta name="color-scheme" content="light dark" />
+    <meta
+      name="viewport"
+      content="viewport-fit=cover, width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no"
+    />
+    <meta name="format-detection" content="telephone=no" />
+    <meta name="msapplication-tap-highlight" content="no" />
+    <!--
+      CSP de produção (ng build). Sem 'unsafe-inline'/'unsafe-eval'/blob: em script-src.
+      O CSS crítico inline do Angular está desligado (optimization.styles.inlineCritical: false).
+      connect-src: 'self' + origens do WebView Capacitor + placeholder da API.
+      Substitua https://api.my-private-chat.invalid pela origem HTTPS da API quando existir
+      (TLD .invalid, RFC 2606; sem tokens/segredos). style-src 'unsafe-inline': Ionic.
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self' capacitor: ionic: https://localhost; script-src 'self' capacitor: ionic: https://localhost; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: capacitor: ionic: https://localhost; font-src 'self' data:; connect-src 'self' capacitor: ionic: https://localhost https://api.my-private-chat.invalid; media-src 'self' data: blob:; object-src 'none'; base-uri 'self'"
+    />
+    <link rel="icon" type="image/x-icon" href="favicon.ico" />
+  </head>
+  <body>
+    <app-root></app-root>
+  </body>
+</html>
