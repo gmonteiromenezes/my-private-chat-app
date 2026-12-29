@@ -1,5 +1,7 @@
 # my-private-chat-app
 
+Mobile 1:1 chat app with end-to-end encryption, built with Ionic, Angular and Capacitor. Messages are encrypted on the device and the server can never read them.
+
 App mobile de chat 1:1 com criptografia ponta a ponta, feito com Ionic, Angular e Capacitor. As mensagens são cifradas no aparelho e o servidor nunca consegue lê-las.
 
 Este repositório está no scaffold inicial: uma tela placeholder. Criptografia, chat, contatos e onboarding ficam para PRs seguintes (e, quando couber, ADRs).

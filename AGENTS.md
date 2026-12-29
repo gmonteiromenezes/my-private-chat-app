@@ -47,7 +47,7 @@ Ainda sem ADR. Lista **única**, idêntica à da API. Cada item entra em PR pró
 
 | Papel | Responsabilidade |
 | --- | --- |
-| **MPC Team Lead** | Planeja e atribui. Não escreve código. |
+| **MPC Team Lead** | Planeja e atribui. Não escreve código de feature. |
 | **MPC Frontend Developer** | Dono deste repo (UI, Capacitor, cliente HTTPS/WS, E2E no aparelho). |
 | **MPC Backend Developer** | Dono de `my-private-chat-api`. |
 | **MPC DBA** | Schema e dados da API (PostgreSQL). |
@@ -56,6 +56,10 @@ Ainda sem ADR. Lista **única**, idêntica à da API. Cada item entra em PR pró
 | **MPC DevOps** | CI, build, release, ambientes. |
 | **MPC Reviewer** | Revisa cada PR **uma vez**, quando estiver pronto. |
 | **Gustavo Menezes** | Único a aprovar e fazer merge. |
+
+## Agentes (Grok e Cursor)
+
+Papéis, rules do Cursor e como alternar entre Grok Bot e Cursor: [`docs/agents/README.md`](docs/agents/README.md). Os dois leem as mesmas instruções; o estado do trabalho fica em PRs, branches, issues e ADRs.
 
 ## Convenções
 

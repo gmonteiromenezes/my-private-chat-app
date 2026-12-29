@@ -5,6 +5,8 @@ alwaysApply: false
 
 # Security
 
+Documentação completa do papel: `docs/agents/security.md`.
+
 Participar de **qualquer** design que toque criptografia, chaves, autenticação ou metadados.
 
 - E2E: servidor nunca lê mensagens; cifra/decifra só no aparelho.
