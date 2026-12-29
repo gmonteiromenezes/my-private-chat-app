@@ -90,3 +90,52 @@ jobs:
 
       - name: gitleaks (histórico completo)
         run: '"$RUNNER_TEMP/gitleaks/gitleaks" git --redact --no-banner --verbose .'
+
+  rust:
+    name: cargo test, clippy e licenças
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: native/mpc-olm
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: '1.101.0'
+          components: rustfmt, clippy
+
+      - name: Cache Cargo
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            native/mpc-olm/target
+          key: cargo-mpc-olm-${{ hashFiles('native/mpc-olm/Cargo.lock') }}
+          restore-keys: cargo-mpc-olm-
+
+      - name: Instalar cargo-deny e cargo-audit
+        uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
+        with:
+          tool: cargo-deny,cargo-audit
+
+      - name: rustfmt
+        run: cargo fmt --all -- --check
+
+      - name: clippy
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: cargo test
+        run: cargo test
+
+      - name: cargo deny (licenses e advisories)
+        run: cargo deny check licenses advisories
+
+      - name: cargo audit
+        run: cargo audit

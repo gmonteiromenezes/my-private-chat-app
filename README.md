@@ -4,7 +4,7 @@ Mobile 1:1 chat app with end-to-end encryption, built with Ionic, Angular and Ca
 
 App mobile de chat 1:1 com criptografia ponta a ponta, feito com Ionic, Angular e Capacitor. As mensagens são cifradas no aparelho e o servidor nunca consegue lê-las.
 
-Este repositório está no scaffold inicial: uma tela placeholder. Criptografia, chat, contatos e onboarding ficam para PRs seguintes (e, quando couber, ADRs).
+Há um **protótipo Olm** (vodozemac via UniFFI) para validar o ADR 0001 da API. A tela `/debug/crypto` dispara um roundtrip Alice/Bob no código nativo e mostra só ok/falha, contagens e tempo. Detalhes e o passo a passo no Mac: [`native/mpc-olm/README.md`](native/mpc-olm/README.md) e o PR correspondente.
 
 ## Stack
 
@@ -68,5 +68,14 @@ npx cap open android   # Android Studio
 ```
 
 `npx cap sync` copia o build web para os projetos nativos. `npx cap open` abre o Xcode ou o Android Studio.
+
+O plugin `mpc-olm` precisa das libs nativas **antes** de compilar no Xcode/Android Studio:
+
+```bash
+./scripts/build-crypto-ios.sh       # só macOS
+./scripts/build-crypto-android.sh   # cargo-ndk + NDK
+```
+
+Os binários (xcframework e `.so`) não entram no git.
 
 API irmã: [my-private-chat-api](https://github.com/gmonteiromenezes/my-private-chat-api).

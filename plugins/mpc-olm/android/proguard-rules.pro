@@ -1,0 +1,4 @@
+-keep class com.sun.jna.** { *; }
+-keep class uniffi.mpc_olm.** { *; }
+-keep class com.gmonteiromenezes.mpcolm.** { *; }
+-dontwarn java.awt.**

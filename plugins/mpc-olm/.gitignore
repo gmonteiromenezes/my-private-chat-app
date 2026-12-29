@@ -1,0 +1,5 @@
+MpcOlmFFI.xcframework/
+android/src/main/jniLibs/
+android/build/
+android/.gradle/
+android/local.properties

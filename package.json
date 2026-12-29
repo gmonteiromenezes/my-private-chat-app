@@ -11,7 +11,9 @@
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
     "test": "ng test --watch=false --browsers=ChromeHeadlessNoSandbox",
-    "lint": "ng lint"
+    "lint": "ng lint",
+    "test:rust": "cargo test --manifest-path native/mpc-olm/Cargo.toml",
+    "lint:rust": "cargo fmt --manifest-path native/mpc-olm/Cargo.toml --all -- --check && cargo clippy --manifest-path native/mpc-olm/Cargo.toml --all-targets -- -D warnings"
   },
   "prettier": {
     "printWidth": 100,
@@ -36,6 +38,7 @@
     "@capacitor/core": "^9.2.1",
     "@capacitor/ios": "^9.2.1",
     "@ionic/angular": "^9.1.2",
+    "mpc-olm": "file:plugins/mpc-olm",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0",
     "zone.js": "~0.15.0"

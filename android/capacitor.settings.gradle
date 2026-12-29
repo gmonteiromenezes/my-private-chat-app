@@ -2,3 +2,6 @@
 include ':capacitor-android'
 project(':capacitor-android').projectDir = new File('../node_modules/@capacitor/android/capacitor')
 
+
+include ':mpc-olm'
+project(':mpc-olm').projectDir = new File('../plugins/mpc-olm/android')

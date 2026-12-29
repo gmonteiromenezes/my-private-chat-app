@@ -1,0 +1,9 @@
+[bindings.kotlin]
+android = true
+package_name = "uniffi.mpc_olm"
+cdylib_name = "mpc_olm"
+
+[bindings.swift]
+ffi_module_name = "mpc_olmFFI"
+module_name = "mpc_olm"
+generate_module_map = true
