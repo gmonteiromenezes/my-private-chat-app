@@ -1,0 +1,66 @@
+<ion-header [translucent]="true">
+  <ion-toolbar>
+    <ion-buttons slot="start">
+      <ion-back-button defaultHref="/home"></ion-back-button>
+    </ion-buttons>
+    <ion-title>Debug cripto</ion-title>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content [fullscreen]="true" class="ion-padding">
+  <p class="hint">
+    Protótipo Olm v1 (vodozemac). O roundtrip corre só no código nativo. Esta tela mostra
+    resultado, contagem e tempo — nunca chaves, pickles nem o texto das mensagens.
+  </p>
+
+  <button type="button" class="run" [disabled]="running()" (click)="run()">
+    @if (running()) {
+      A correr…
+    } @else {
+      Rodar roundtrip Olm
+    }
+  </button>
+
+  @if (result(); as r) {
+    <dl class="stats">
+      <div>
+        <dt>Resultado</dt>
+        <dd data-testid="outcome">{{ r.ok ? 'ok' : 'falha' }}</dd>
+      </div>
+      <div>
+        <dt>Mensagens</dt>
+        <dd data-testid="messages">{{ r.messagesRoundtripped }}</dd>
+      </div>
+      <div>
+        <dt>Contas</dt>
+        <dd>{{ r.accountsCreated }}</dd>
+      </div>
+      <div>
+        <dt>One-time keys</dt>
+        <dd>{{ r.oneTimeKeys }}</dd>
+      </div>
+      <div>
+        <dt>Fallback keys</dt>
+        <dd>{{ r.fallbackKeys }}</dd>
+      </div>
+      <div>
+        <dt>Persistido</dt>
+        <dd>{{ r.persisted ? 'sim' : 'não' }}</dd>
+      </div>
+      <div>
+        <dt>Tempo (ms)</dt>
+        <dd data-testid="duration">{{ r.durationMs }}</dd>
+      </div>
+      @if (r.errorCode) {
+        <div>
+          <dt>Código</dt>
+          <dd data-testid="error-code">{{ r.errorCode }}</dd>
+        </div>
+      }
+    </dl>
+  }
+
+  <p class="back">
+    <a routerLink="/home">Voltar</a>
+  </p>
+</ion-content>

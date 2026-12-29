@@ -173,3 +173,13 @@ www/
 keystore.properties
 google-services.json
 GoogleService-Info.plist
+
+# Rust
+native/mpc-olm/target/
+
+# Native crypto binaries (scripts/build-crypto-*.sh)
+plugins/mpc-olm/MpcOlmFFI.xcframework/
+plugins/mpc-olm/android/src/main/jniLibs/
+*.so
+*.dylib
+*.a

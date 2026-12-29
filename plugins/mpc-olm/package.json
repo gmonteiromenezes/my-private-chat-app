@@ -1,0 +1,25 @@
+{
+  "name": "mpc-olm",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Capacitor plugin that runs vodozemac Olm v1 on iOS and Android via UniFFI",
+  "license": "MIT",
+  "files": [
+    "android/src/main/",
+    "android/build.gradle",
+    "android/proguard-rules.pro",
+    "ios/Sources",
+    "Package.swift"
+  ],
+  "peerDependencies": {
+    "@capacitor/core": "^9.0.0"
+  },
+  "capacitor": {
+    "ios": {
+      "src": "ios"
+    },
+    "android": {
+      "src": "android"
+    }
+  }
+}

@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 
+/** Production routes: no debug screens. Development replaces this file. */
 export const routes: Routes = [
   {
     path: 'home',

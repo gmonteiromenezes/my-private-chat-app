@@ -90,3 +90,205 @@ jobs:
 
       - name: gitleaks (histórico completo)
         run: '"$RUNNER_TEMP/gitleaks/gitleaks" git --redact --no-banner --verbose .'
+
+  rust:
+    name: cargo test, clippy e licenças
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: native/mpc-olm
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: '1.101.0'
+          components: rustfmt, clippy
+
+      - name: Cache Cargo
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            native/mpc-olm/target
+          key: cargo-mpc-olm-${{ hashFiles('native/mpc-olm/Cargo.lock') }}
+          restore-keys: cargo-mpc-olm-
+
+      - name: Instalar cargo-deny e cargo-audit
+        uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
+        with:
+          tool: cargo-deny,cargo-audit
+
+      - name: rustfmt
+        run: cargo fmt --all -- --check
+
+      - name: clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: cargo test
+        run: cargo test --locked
+
+      - name: cargo deny (licenses e advisories)
+        run: cargo deny --locked check licenses advisories
+
+      - name: cargo audit
+        run: cargo audit --file Cargo.lock
+
+      - name: UniFFI bindings atualizados
+        working-directory: .
+        run: |
+          set -euo pipefail
+          ./scripts/generate-uniffi.sh
+          git diff --exit-code -- \
+            plugins/mpc-olm/ios/Sources/MpcOlmPlugin/mpc_olm.swift \
+            plugins/mpc-olm/uniffi-include \
+            plugins/mpc-olm/android/src/main/java/uniffi/mpc_olm/mpc_olm.kt
+
+  rust-android:
+    name: cargo-ndk e gradle assembleDebug
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Java
+        uses: actions/setup-java@be666c2fcd27ec809703dec50e508c2fdc7f6654 # v5.2.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: '1.101.0'
+          targets: aarch64-linux-android
+
+      - name: Cache Cargo
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            native/mpc-olm/target
+          key: cargo-mpc-olm-android-${{ hashFiles('native/mpc-olm/Cargo.lock') }}
+          restore-keys: cargo-mpc-olm-android-
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: 'platforms;android-37.0 build-tools;37.0.0 platform-tools'
+
+      - name: Alias compileSdk 37
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -d "$sdk/platforms/android-37.0" ] && [ ! -e "$sdk/platforms/android-37" ]; then
+            ln -s android-37.0 "$sdk/platforms/android-37"
+          fi
+
+      - name: Setup Android NDK
+        uses: nttld/setup-ndk@ed92fe6cadad69be94a966a7ee3271275e62f779 # v1.6.0
+        id: setup-ndk
+        with:
+          ndk-version: r27c
+          add-to-path: false
+
+      - name: Instalar cargo-ndk
+        uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
+        with:
+          tool: cargo-ndk
+
+      - name: Cross-compile aarch64-linux-android para jniLibs
+        env:
+          ANDROID_NDK_HOME: ${{ steps.setup-ndk.outputs.ndk-path }}
+          ANDROID_NDK_ROOT: ${{ steps.setup-ndk.outputs.ndk-path }}
+        # cargo-ndk 4: -p is cargo --package; API level is --platform / -P.
+        working-directory: native/mpc-olm
+        run: cargo ndk -t arm64-v8a --platform 26 -o ../../plugins/mpc-olm/android/src/main/jniLibs build --release --locked
+
+      - name: Build web e cap sync android
+        run: |
+          set -euo pipefail
+          npm run build
+          npx cap sync android
+
+      - name: Gradle assembleDebug
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon
+
+  rust-ios:
+    name: xcframework e xcodebuild
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: '1.101.0'
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios
+
+      - name: Cache Cargo
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            native/mpc-olm/target
+          key: cargo-mpc-olm-ios-${{ hashFiles('native/mpc-olm/Cargo.lock') }}
+          restore-keys: cargo-mpc-olm-ios-
+
+      - name: xcframework (device + simulator)
+        run: ./scripts/build-crypto-ios.sh
+
+      - name: Build web e cap sync ios
+        run: |
+          set -euo pipefail
+          npm run build
+          npx cap sync ios
+
+      - name: xcodebuild (sem assinatura)
+        working-directory: ios/App
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project App.xcodeproj \
+            -scheme App \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=- \
+            build
