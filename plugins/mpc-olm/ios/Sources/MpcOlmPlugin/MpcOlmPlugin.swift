@@ -1,6 +1,11 @@
 import Foundation
 import Capacitor
 
+/// UniFFI free function. Aliased so the @objc plugin method does not shadow it.
+private func uniffiRunLocalRoundtrip(store: SecureStore) throws -> RoundtripResult {
+    try runLocalRoundtrip(store: store)
+}
+
 @objc(MpcOlmPlugin)
 public class MpcOlmPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "MpcOlmPlugin"
@@ -12,7 +17,7 @@ public class MpcOlmPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func runLocalRoundtrip(_ call: CAPPluginCall) {
 #if DEBUG
         do {
-            let result = try runLocalRoundtrip(store: KeychainStore())
+            let result = try uniffiRunLocalRoundtrip(store: KeychainStore())
             call.resolve(Self.payload(from: result))
         } catch {
             call.resolve(Self.failure(code: Self.code(from: error)))
