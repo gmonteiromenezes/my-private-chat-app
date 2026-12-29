@@ -43,4 +43,4 @@ cargo ndk \
   build --release --locked
 
 echo "jniLibs prontos em $JNI"
-echo "Depois: npm run build && npx cap sync android && npx cap open android"
+echo "Depois: npm run build:dev && npx cap sync android && npx cap open android"

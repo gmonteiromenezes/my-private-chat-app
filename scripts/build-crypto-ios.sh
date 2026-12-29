@@ -41,4 +41,4 @@ xcodebuild -create-xcframework \
   -output "$OUT"
 
 echo "xcframework pronto em $OUT"
-echo "Depois: npm run build && npx cap sync ios && npx cap open ios"
+echo "Depois: npm run build:dev && npx cap sync ios && npx cap open ios"
