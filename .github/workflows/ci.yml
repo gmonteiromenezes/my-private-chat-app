@@ -250,10 +250,12 @@ jobs:
 
   rust-ios:
     name: xcframework e xcodebuild
-    # Pedido: macos-15. Duas tentativas neste PR (f412723, d47e4c2) saíram
-    # cancelled com runner_id 0 / steps vazios (~15 min na fila). macos-latest
-    # foi o que fechou 6/6 neste PR (8c2edcc).
-    runs-on: macos-latest
+    # Pedido: macos-15 (ARM). O pool arm64 (macos-latest / macos-15) está a
+    # cancelar jobs sem runner após ~15 min (runner_id 0, steps vazios —
+    # "job was not acquired by Runner of type hosted" / capacity). O Intel
+    # é outro pool; o script já faz lipo x86_64 + aarch64-sim. Ver
+    # github.com/orgs/community/discussions/211885.
+    runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
       - name: Checkout
