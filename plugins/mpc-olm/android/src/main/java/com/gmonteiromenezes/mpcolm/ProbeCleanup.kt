@@ -27,8 +27,18 @@ object ProbeCleanup {
             bases.add(name.removeSuffix(".bak").removeSuffix(".new"))
         }
         for (base in bases) {
-            AtomicFile(File(dir, base)).delete()
+            val file = File(dir, base)
+            AtomicFile(file).delete()
+            File(dir, "$base.new").delete()
+            if (leftoverLegacyProbeFiles(dir, base).isNotEmpty()) {
+                throw StoreException.DeleteFailed()
+            }
         }
+    }
+
+    internal fun leftoverLegacyProbeFiles(dir: File, base: String): List<File> {
+        return listOf(File(dir, base), File(dir, "$base.bak"), File(dir, "$base.new"))
+            .filter { it.exists() }
     }
 
     fun deleteWrapFile(file: File) {

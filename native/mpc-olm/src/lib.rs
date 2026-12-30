@@ -10,7 +10,7 @@ mod store;
 
 use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::time::Instant;
 
 use serde_json::{Map, Value};
 use vodozemac::olm::{Account, AccountPickle, OlmMessage, Session, SessionConfig, SessionPickle};
@@ -18,8 +18,8 @@ use vodozemac::{Curve25519PublicKey, Ed25519PublicKey, Ed25519Signature};
 use zeroize::{Zeroize, Zeroizing};
 
 use store::{
-    db_file_exists, persist_in_tx, require_anti_replay, CipherStore, PersistOp, StoredPin,
-    StoredSession,
+    db_file_exists, persist_in_tx, require_anti_replay, unix_now, CipherStore, PersistOp,
+    StoredPin, StoredSession,
 };
 
 const PICKLE_KEY_LEN: usize = 32;
@@ -235,13 +235,6 @@ fn key32(
     out.copy_from_slice(&bytes);
     bytes.zeroize();
     Ok(out)
-}
-
-fn unix_now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
 }
 
 type JsonObject = Map<String, Value>;
@@ -616,30 +609,153 @@ const PERSIST_RESTORED_PEER: PersistFlags = PersistFlags {
     enforce_session_limit: false,
 };
 
-fn persist_state(
+fn live_prekeys(account: &Account) -> (Vec<String>, Vec<String>) {
+    let otks = account
+        .one_time_keys()
+        .into_values()
+        .map(|k| k.to_base64())
+        .collect();
+    let fallbacks = account
+        .fallback_key()
+        .into_values()
+        .map(|k| k.to_base64())
+        .collect();
+    (otks, fallbacks)
+}
+
+fn account_from_tx(
+    stored: Option<String>,
+    pickle_key: &[u8; 32],
+    seed: &Account,
+) -> Result<Account, OlmError> {
+    match stored {
+        Some(pickle) => restore_account(&pickle, pickle_key),
+        None => restore_account(&persist_account(seed, pickle_key), pickle_key),
+    }
+}
+
+fn session_from_tx(
+    stored: Option<StoredSession>,
+    pickle_key: &[u8; 32],
+    seed_pickle: &str,
+) -> Result<Session, OlmError> {
+    match stored {
+        Some(row) => restore_session(&row.pickle, pickle_key),
+        None => restore_session(seed_pickle, pickle_key),
+    }
+}
+
+/// Encrypt inside the same `BEGIN IMMEDIATE` that loads and persists state.
+#[allow(clippy::too_many_arguments)]
+fn encrypt_persist(
     store: &mut CipherStore,
-    account: &Account,
+    seed_account: &Account,
     account_id: &str,
-    session: &Session,
+    session: &mut Session,
     peer: &PinnedIdentity,
     pickle_key: &[u8; 32],
     flags: PersistFlags,
+    sender: &PinnedIdentity,
+    recipient: &PinnedIdentity,
+    body: &[u8],
+) -> Result<OlmMessage, OlmError> {
+    let session_id = session.session_id();
+    let seed_session = persist_session(session, pickle_key);
+    let result = store.with_immediate(|tx| {
+        let account = account_from_tx(
+            store::load_account_on(tx, account_id)?,
+            pickle_key,
+            seed_account,
+        )?;
+        let mut sess = session_from_tx(
+            store::load_session_on(tx, account_id, &session_id)?,
+            pickle_key,
+            &seed_session,
+        )?;
+        let msg = encrypt_bound(&mut sess, sender, recipient, body)?;
+        let (otks, fallbacks) = live_prekeys(&account);
+        let ed = peer.ed25519.to_base64();
+        let curve = peer.curve25519.to_base64();
+        persist_in_tx(
+            tx,
+            &PersistOp {
+                account_id,
+                account_pickle: &persist_account(&account, pickle_key),
+                session_id: &sess.session_id(),
+                peer_account_id: &peer.account_id,
+                peer_curve25519: &curve,
+                peer_ed25519: &ed,
+                session_pickle: &persist_session(&sess, pickle_key),
+                pin: Some((&peer.account_id, &ed, &curve)),
+                mark_seen: flags.mark_seen,
+                inbound_receipt: flags.inbound_receipt,
+                enforce_session_limit: flags.enforce_session_limit,
+                seen_prekey_id: None,
+                live_otk_pubs: &otks,
+                live_fallback_pubs: &fallbacks,
+            },
+        )?;
+        Ok((msg, persist_session(&sess, pickle_key)))
+    })?;
+    *session = restore_session(&result.1, pickle_key)?;
+    Ok(result.0)
+}
+
+/// Decrypt inside the same `BEGIN IMMEDIATE` that loads and persists state.
+#[allow(clippy::too_many_arguments)]
+fn decrypt_persist(
+    store: &mut CipherStore,
+    seed_account: &Account,
+    account_id: &str,
+    session: &mut Session,
+    peer: &PinnedIdentity,
+    pickle_key: &[u8; 32],
+    flags: PersistFlags,
+    message: &OlmMessage,
+    sender: &PinnedIdentity,
+    recipient: &PinnedIdentity,
+    expected_body: &[u8],
 ) -> Result<(), OlmError> {
-    let ed = peer.ed25519.to_base64();
-    let curve = peer.curve25519.to_base64();
-    store.persist(PersistOp {
-        account_id,
-        account_pickle: &persist_account(account, pickle_key),
-        session_id: &session.session_id(),
-        peer_account_id: &peer.account_id,
-        peer_curve25519: &curve,
-        peer_ed25519: &ed,
-        session_pickle: &persist_session(session, pickle_key),
-        pin: Some((&peer.account_id, &ed, &curve)),
-        mark_seen: flags.mark_seen,
-        inbound_receipt: flags.inbound_receipt,
-        enforce_session_limit: flags.enforce_session_limit,
-    })
+    let session_id = session.session_id();
+    let seed_session = persist_session(session, pickle_key);
+    let result = store.with_immediate(|tx| {
+        let account = account_from_tx(
+            store::load_account_on(tx, account_id)?,
+            pickle_key,
+            seed_account,
+        )?;
+        let mut sess = session_from_tx(
+            store::load_session_on(tx, account_id, &session_id)?,
+            pickle_key,
+            &seed_session,
+        )?;
+        decrypt_bound(&mut sess, message, sender, recipient, expected_body)?;
+        let (otks, fallbacks) = live_prekeys(&account);
+        let ed = peer.ed25519.to_base64();
+        let curve = peer.curve25519.to_base64();
+        persist_in_tx(
+            tx,
+            &PersistOp {
+                account_id,
+                account_pickle: &persist_account(&account, pickle_key),
+                session_id: &sess.session_id(),
+                peer_account_id: &peer.account_id,
+                peer_curve25519: &curve,
+                peer_ed25519: &ed,
+                session_pickle: &persist_session(&sess, pickle_key),
+                pin: Some((&peer.account_id, &ed, &curve)),
+                mark_seen: flags.mark_seen,
+                inbound_receipt: flags.inbound_receipt,
+                enforce_session_limit: flags.enforce_session_limit,
+                seen_prekey_id: None,
+                live_otk_pubs: &otks,
+                live_fallback_pubs: &fallbacks,
+            },
+        )?;
+        Ok(persist_session(&sess, pickle_key))
+    })?;
+    *session = restore_session(&result, pickle_key)?;
+    Ok(())
 }
 
 fn stored_matches_sender(stored: &StoredSession, sender: &PinnedIdentity, owner_id: &str) -> bool {
@@ -665,6 +781,9 @@ fn inbound_persist_op<'a>(
     ed: &'a str,
     curve: &'a str,
     flags: PersistFlags,
+    seen_prekey_id: Option<&'a str>,
+    live_otk_pubs: &'a [String],
+    live_fallback_pubs: &'a [String],
 ) -> PersistOp<'a> {
     PersistOp {
         account_id,
@@ -678,6 +797,9 @@ fn inbound_persist_op<'a>(
         mark_seen: flags.mark_seen,
         inbound_receipt: flags.inbound_receipt,
         enforce_session_limit: flags.enforce_session_limit,
+        seen_prekey_id,
+        live_otk_pubs,
+        live_fallback_pubs,
     }
 }
 
@@ -698,9 +820,10 @@ fn inbound_prekey(
     }
     let owner_id = recipient.account_id.as_str();
     let session_id = prekey.session_id();
+    let prekey_id = prekey.one_time_key().to_base64();
     let ed = sender.ed25519.to_base64();
     let curve = sender.curve25519.to_base64();
-    let backup = persist_account(account, pickle_key);
+    let seed_pickle = persist_account(account, pickle_key);
 
     let result = store.with_immediate(|tx| {
         if let Some(pin) = store::load_pin_on(tx, &sender.account_id)? {
@@ -708,6 +831,8 @@ fn inbound_prekey(
                 return Err(OlmError::IdentityMismatch);
             }
         }
+        let mut working =
+            account_from_tx(store::load_account_on(tx, owner_id)?, pickle_key, account)?;
         if let Some(stored) = store::load_session_on(tx, owner_id, &session_id)? {
             if !stored_matches_sender(&stored, sender, owner_id) {
                 return Err(OlmError::IdentityMismatch);
@@ -715,9 +840,10 @@ fn inbound_prekey(
             let mut session = restore_session(&stored.pickle, pickle_key)?;
             let plaintext = decrypt(&mut session, message)?;
             check_bound_plaintext(&plaintext, sender, recipient, expected_body)?;
-            let account_pickle = persist_account(account, pickle_key);
+            let account_pickle = persist_account(&working, pickle_key);
             let session_pickle = persist_session(&session, pickle_key);
             let sid = session.session_id();
+            let (otks, fallbacks) = live_prekeys(&working);
             persist_in_tx(
                 tx,
                 &inbound_persist_op(
@@ -729,9 +855,12 @@ fn inbound_prekey(
                     &ed,
                     &curve,
                     PERSIST_INBOUND_REUSE,
+                    Some(&prekey_id),
+                    &otks,
+                    &fallbacks,
                 ),
             )?;
-            return Ok(session);
+            return Ok((session, persist_account(&working, pickle_key)));
         }
 
         require_anti_replay(tx, owner_id)?;
@@ -739,7 +868,7 @@ fn inbound_prekey(
             return Err(OlmError::Replay);
         }
 
-        let created = match account.create_inbound_session(
+        let created = match working.create_inbound_session(
             SessionConfig::version_1(),
             sender.curve25519,
             prekey,
@@ -747,17 +876,13 @@ fn inbound_prekey(
             Ok(created) => created,
             Err(_) => return Err(OlmError::SessionCreate),
         };
-        if let Err(err) =
-            check_bound_plaintext(&created.plaintext, sender, recipient, expected_body)
-        {
-            *account = restore_account(&backup, pickle_key)?;
-            return Err(err);
-        }
+        check_bound_plaintext(&created.plaintext, sender, recipient, expected_body)?;
         let session = created.session;
-        let account_pickle = persist_account(account, pickle_key);
+        let account_pickle = persist_account(&working, pickle_key);
         let session_pickle = persist_session(&session, pickle_key);
         let sid = session.session_id();
-        if let Err(err) = persist_in_tx(
+        let (otks, fallbacks) = live_prekeys(&working);
+        persist_in_tx(
             tx,
             &inbound_persist_op(
                 owner_id,
@@ -768,17 +893,28 @@ fn inbound_prekey(
                 &ed,
                 &curve,
                 PERSIST_INBOUND_CREATE,
+                Some(&prekey_id),
+                &otks,
+                &fallbacks,
             ),
-        ) {
-            *account = restore_account(&backup, pickle_key)?;
-            return Err(err);
-        }
-        Ok(session)
+        )?;
+        Ok((session, persist_account(&working, pickle_key)))
     });
     match result {
-        Ok(session) => Ok(session),
+        Ok((session, pickle)) => {
+            *account = restore_account(&pickle, pickle_key)?;
+            Ok(session)
+        }
         Err(err) => {
-            *account = restore_account(&backup, pickle_key)?;
+            if let Ok(Some(pickle)) = store.load_account(owner_id) {
+                if let Ok(restored) = restore_account(&pickle, pickle_key) {
+                    *account = restored;
+                } else {
+                    *account = restore_account(&seed_pickle, pickle_key)?;
+                }
+            } else {
+                *account = restore_account(&seed_pickle, pickle_key)?;
+            }
             Err(err)
         }
     }
@@ -913,15 +1049,17 @@ fn run_local_roundtrip_work(
         .create_outbound_session(SessionConfig::version_1(), bob_pin.curve25519, bob_otk.key)
         .map_err(|_| OlmError::SessionCreate)?;
 
-    let a1 = encrypt_bound(&mut alice_session, &alice_pin, &bob_pin, PROBE_A1)?;
-    persist_state(
+    let a1 = encrypt_persist(
         &mut store,
         &alice,
         ACCOUNT_ALICE,
-        &alice_session,
+        &mut alice_session,
         &bob_pin,
         &pickle_key,
         PERSIST_OUTBOUND_NEW,
+        &alice_pin,
+        &bob_pin,
+        PROBE_A1,
     )?;
     let alice_otk_session_id = alice_session.session_id();
     let mut bob_session = inbound_prekey(
@@ -935,25 +1073,30 @@ fn run_local_roundtrip_work(
     )?;
     let bob_otk_session_id = bob_session.session_id();
 
-    let b1 = encrypt_bound(&mut bob_session, &bob_pin, &alice_pin, PROBE_B1)?;
-    persist_state(
+    let b1 = encrypt_persist(
         &mut store,
         &bob,
         ACCOUNT_BOB,
-        &bob_session,
+        &mut bob_session,
         &alice_pin,
         &pickle_key,
         PERSIST_AFTER_REPLY,
+        &bob_pin,
+        &alice_pin,
+        PROBE_B1,
     )?;
-    decrypt_bound(&mut alice_session, &b1, &bob_pin, &alice_pin, PROBE_B1)?;
-    persist_state(
+    decrypt_persist(
         &mut store,
         &alice,
         ACCOUNT_ALICE,
-        &alice_session,
+        &mut alice_session,
         &bob_pin,
         &pickle_key,
         PERSIST_AFTER_DECRYPT,
+        &b1,
+        &bob_pin,
+        &alice_pin,
+        PROBE_B1,
     )?;
 
     let mut alice_fallback_session = alice
@@ -963,15 +1106,17 @@ fn run_local_roundtrip_work(
             bob_fallback.key,
         )
         .map_err(|_| OlmError::SessionCreate)?;
-    let af = encrypt_bound(&mut alice_fallback_session, &alice_pin, &bob_pin, PROBE_AF)?;
-    persist_state(
+    let af = encrypt_persist(
         &mut store,
         &alice,
         ACCOUNT_ALICE,
-        &alice_fallback_session,
+        &mut alice_fallback_session,
         &bob_pin,
         &pickle_key,
         PERSIST_OUTBOUND_NEW,
+        &alice_pin,
+        &bob_pin,
+        PROBE_AF,
     )?;
     let mut bob_fallback_session = inbound_prekey(
         &mut bob,
@@ -984,31 +1129,30 @@ fn run_local_roundtrip_work(
     )?;
     let alice_fallback_session_id = alice_fallback_session.session_id();
     let bob_fallback_session_id = bob_fallback_session.session_id();
-    let bf = encrypt_bound(&mut bob_fallback_session, &bob_pin, &alice_pin, PROBE_BF)?;
-    persist_state(
+    let bf = encrypt_persist(
         &mut store,
         &bob,
         ACCOUNT_BOB,
-        &bob_fallback_session,
+        &mut bob_fallback_session,
         &alice_pin,
         &pickle_key,
         PERSIST_AFTER_REPLY,
-    )?;
-    decrypt_bound(
-        &mut alice_fallback_session,
-        &bf,
         &bob_pin,
         &alice_pin,
         PROBE_BF,
     )?;
-    persist_state(
+    decrypt_persist(
         &mut store,
         &alice,
         ACCOUNT_ALICE,
-        &alice_fallback_session,
+        &mut alice_fallback_session,
         &bob_pin,
         &pickle_key,
         PERSIST_AFTER_DECRYPT,
+        &bf,
+        &bob_pin,
+        &alice_pin,
+        PROBE_BF,
     )?;
 
     drop(alice);
@@ -1046,62 +1190,105 @@ fn run_local_roundtrip_work(
     let mut alice_fallback_session = restore_session(&alice_fallback_pickle, &pickle_key)?;
     let mut bob_fallback_session = restore_session(&bob_fallback_pickle, &pickle_key)?;
 
-    let a2 = encrypt_bound(&mut alice_session, &alice_pin, &bob_pin, PROBE_A2)?;
-    decrypt_bound(&mut bob_session, &a2, &alice_pin, &bob_pin, PROBE_A2)?;
-    let b2 = encrypt_bound(&mut bob_session, &bob_pin, &alice_pin, PROBE_B2)?;
-    decrypt_bound(&mut alice_session, &b2, &bob_pin, &alice_pin, PROBE_B2)?;
-    let af2 = encrypt_bound(&mut alice_fallback_session, &alice_pin, &bob_pin, PROBE_A2)?;
-    decrypt_bound(
+    let a2 = encrypt_persist(
+        &mut store,
+        &alice_restored,
+        ACCOUNT_ALICE,
+        &mut alice_session,
+        &bob_pin,
+        &pickle_key,
+        PERSIST_AFTER_DECRYPT,
+        &alice_pin,
+        &bob_pin,
+        PROBE_A2,
+    )?;
+    decrypt_persist(
+        &mut store,
+        &bob_restored,
+        ACCOUNT_BOB,
+        &mut bob_session,
+        &alice_pin,
+        &pickle_key,
+        PERSIST_RESTORED_PEER,
+        &a2,
+        &alice_pin,
+        &bob_pin,
+        PROBE_A2,
+    )?;
+    let b2 = encrypt_persist(
+        &mut store,
+        &bob_restored,
+        ACCOUNT_BOB,
+        &mut bob_session,
+        &alice_pin,
+        &pickle_key,
+        PERSIST_RESTORED_PEER,
+        &bob_pin,
+        &alice_pin,
+        PROBE_B2,
+    )?;
+    decrypt_persist(
+        &mut store,
+        &alice_restored,
+        ACCOUNT_ALICE,
+        &mut alice_session,
+        &bob_pin,
+        &pickle_key,
+        PERSIST_AFTER_DECRYPT,
+        &b2,
+        &bob_pin,
+        &alice_pin,
+        PROBE_B2,
+    )?;
+    let af2 = encrypt_persist(
+        &mut store,
+        &alice_restored,
+        ACCOUNT_ALICE,
+        &mut alice_fallback_session,
+        &bob_pin,
+        &pickle_key,
+        PERSIST_AFTER_DECRYPT,
+        &alice_pin,
+        &bob_pin,
+        PROBE_A2,
+    )?;
+    decrypt_persist(
+        &mut store,
+        &bob_restored,
+        ACCOUNT_BOB,
         &mut bob_fallback_session,
+        &alice_pin,
+        &pickle_key,
+        PERSIST_RESTORED_PEER,
         &af2,
         &alice_pin,
         &bob_pin,
         PROBE_A2,
     )?;
-    let bf2 = encrypt_bound(&mut bob_fallback_session, &bob_pin, &alice_pin, PROBE_B2)?;
-    decrypt_bound(
-        &mut alice_fallback_session,
-        &bf2,
+    let bf2 = encrypt_persist(
+        &mut store,
+        &bob_restored,
+        ACCOUNT_BOB,
+        &mut bob_fallback_session,
+        &alice_pin,
+        &pickle_key,
+        PERSIST_RESTORED_PEER,
         &bob_pin,
         &alice_pin,
         PROBE_B2,
     )?;
-
-    persist_state(
+    decrypt_persist(
         &mut store,
         &alice_restored,
         ACCOUNT_ALICE,
-        &alice_session,
+        &mut alice_fallback_session,
         &bob_pin,
         &pickle_key,
         PERSIST_AFTER_DECRYPT,
-    )?;
-    persist_state(
-        &mut store,
-        &bob_restored,
-        ACCOUNT_BOB,
-        &bob_session,
-        &alice_pin,
-        &pickle_key,
-        PERSIST_RESTORED_PEER,
-    )?;
-    persist_state(
-        &mut store,
-        &alice_restored,
-        ACCOUNT_ALICE,
-        &alice_fallback_session,
+        &bf2,
         &bob_pin,
-        &pickle_key,
-        PERSIST_AFTER_DECRYPT,
-    )?;
-    persist_state(
-        &mut store,
-        &bob_restored,
-        ACCOUNT_BOB,
-        &bob_fallback_session,
         &alice_pin,
-        &pickle_key,
-        PERSIST_RESTORED_PEER,
+        PROBE_B2,
     )?;
 
     Ok(RoundtripResult {
@@ -1157,6 +1344,7 @@ mod tests {
 
     impl TestEnv {
         fn new() -> Self {
+            store::test_set_clock_skew(0);
             let dir = TempDir::new();
             let db_key = generate_pickle_key().expect("db key");
             let pickle_key = generate_pickle_key().expect("pickle key");
@@ -2108,16 +2296,32 @@ mod tests {
                 encrypt_bound(&mut alice_session, &alice_pin, &bob_pin, PROBE_A1).expect("enc");
             messages.push(prekey);
         }
-        let store = std::sync::Mutex::new(env.store);
-        let bob = std::sync::Mutex::new(bob);
-        let pickle_key = env.pickle_key;
+        let (live_otks, live_fbs) = live_prekeys(&bob);
+        let mut store = env.store;
+        store
+            .persist_account_keys(
+                ACCOUNT_BOB,
+                &persist_account(&bob, &env.pickle_key),
+                &live_otks,
+                &live_fbs,
+            )
+            .expect("persist bob");
+        drop(store);
+        let path = env.db_path.clone();
+        let db_key = env.db_key.clone();
+        let pickle_key = env.pickle_key.clone();
         std::thread::scope(|scope| {
             for message in &messages {
-                scope.spawn(|| {
-                    let mut bob = bob.lock().expect("bob");
-                    let mut store = store.lock().expect("store");
+                let path = path.clone();
+                let db_key = db_key.clone();
+                let pickle_key = pickle_key.clone();
+                let alice_pin = alice_pin.clone();
+                let bob_pin = bob_pin.clone();
+                scope.spawn(move || {
+                    let mut store = CipherStore::open(&path, db_key.as_ref()).expect("open");
+                    let mut scratch = Account::new();
                     inbound_prekey(
-                        &mut bob,
+                        &mut scratch,
                         &mut store,
                         &alice_pin,
                         &bob_pin,
@@ -2129,7 +2333,7 @@ mod tests {
                 });
             }
         });
-        let store = store.into_inner().expect("store");
+        let store = CipherStore::open(&env.db_path, env.db_key.as_ref()).expect("reopen");
         assert_eq!(
             store
                 .session_count(ACCOUNT_BOB, ACCOUNT_ALICE)
@@ -2138,5 +2342,50 @@ mod tests {
         );
         assert_eq!(store.seen_count().expect("seen"), 2);
         assert_eq!(store.pin_count().expect("pins"), 1);
+        let bob_db = restore_account(
+            &store.load_account(ACCOUNT_BOB).unwrap().expect("bob"),
+            &env.pickle_key,
+        )
+        .expect("restore");
+        assert_eq!(
+            bob_db.one_time_keys().len(),
+            OTK_COUNT as usize - 2,
+            "two connections must each consume one OTK against the database, not a stale in-memory copy"
+        );
+    }
+
+    #[test]
+    fn fallback_replay_rejected_after_retention_window_while_fallback_held() {
+        let mut env = TestEnv::new();
+        let (alice, mut bob, alice_pin, bob_pin) = alice_and_bob();
+        let (fallback_id, fallback_key) = first_public_fallback(&bob).expect("fallback");
+        let fallback = verify_prekey(
+            &publish_prekey(&bob, ACCOUNT_BOB, &fallback_id, fallback_key, TYPE_FALLBACK).unwrap(),
+            &bob_pin,
+            TYPE_FALLBACK,
+        )
+        .unwrap();
+        let mut alice_session = alice
+            .create_outbound_session(SessionConfig::version_1(), bob_pin.curve25519, fallback.key)
+            .expect("outbound");
+        let prekey = encrypt_bound(&mut alice_session, &alice_pin, &bob_pin, PROBE_AF).expect("af");
+        let session_id = match &prekey {
+            OlmMessage::PreKey(p) => p.session_id(),
+            OlmMessage::Normal(_) => panic!("prekey"),
+        };
+        inbound(&mut env, &mut bob, &alice_pin, &bob_pin, &prekey, PROBE_AF).expect("first");
+        assert!(env.store.held_prekey_count(ACCOUNT_BOB).expect("held") >= 1);
+        store::test_set_clock_skew(store::SEEN_RETENTION_SECS as i64 + 60);
+        env.store.prune_now().expect("prune");
+        assert!(
+            env.store.is_seen(&session_id).expect("kept"),
+            "anti-replay must survive the 7-day window while the fallback key is still held"
+        );
+        env.store
+            .delete_session(ACCOUNT_BOB, &session_id)
+            .expect("drop session");
+        let replayed = inbound(&mut env, &mut bob, &alice_pin, &bob_pin, &prekey, PROBE_AF);
+        assert!(matches!(replayed, Err(OlmError::Replay)));
+        store::test_set_clock_skew(0);
     }
 }

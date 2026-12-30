@@ -3,6 +3,7 @@
 //! The database key never appears in errors or logs. Pickles stored here are
 //! already encrypted with `AccountPickle.encrypt` / `SessionPickle.encrypt`.
 
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -27,12 +28,16 @@ pub const EXPECTED_CIPHER_VERSION_PREFIX: &str = "4.21.";
 pub const EXPECTED_CIPHER_PROVIDER: &str = "openssl";
 
 /// Current on-disk schema. Unknown versions fail closed.
-pub const SCHEMA_VERSION: i64 = 2;
+pub const SCHEMA_VERSION: i64 = 3;
 
-/// Anti-replay retention: ADR 0001 keeps `session_id` at least until the
-/// previous fallback is deleted (7 days after the server confirms the
-/// replacement). Rows inside this window are never pruned.
+/// Anti-replay retention window after the pre-key that started the session
+/// has been removed or rotated (ADR 0001). A `seen_sessions` row is never
+/// deleted while that key (fallback, or an unconsumed OTK) is still held.
 pub const SEEN_RETENTION_SECS: u64 = 7 * 24 * 60 * 60;
+
+thread_local! {
+    static CLOCK_SKEW_SECS: Cell<i64> = const { Cell::new(0) };
+}
 
 const KEY_LEN: usize = 32;
 
@@ -54,6 +59,11 @@ pub struct PersistOp<'a> {
     pub mark_seen: bool,
     pub inbound_receipt: bool,
     pub enforce_session_limit: bool,
+    /// Public Curve25519 (base64) of the OTK or fallback used to start this
+    /// session. Required when `mark_seen` is true for a real PreKey.
+    pub seen_prekey_id: Option<&'a str>,
+    pub live_otk_pubs: &'a [String],
+    pub live_fallback_pubs: &'a [String],
 }
 
 #[derive(Clone, Debug)]
@@ -213,8 +223,29 @@ impl CipherStore {
         }
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn persist(&mut self, op: PersistOp<'_>) -> Result<(), OlmError> {
         self.with_immediate(|tx| persist_in_tx(tx, &op))
+    }
+
+    /// Persist the account pickle and currently held pre-keys, without a session.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn persist_account_keys(
+        &mut self,
+        account_id: &str,
+        pickle: &str,
+        live_otk_pubs: &[String],
+        live_fallback_pubs: &[String],
+    ) -> Result<(), OlmError> {
+        self.with_immediate(|tx| {
+            tx.execute(
+                "INSERT INTO accounts (account_id, pickle) VALUES (?1, ?2)
+                 ON CONFLICT(account_id) DO UPDATE SET pickle = excluded.pickle",
+                params![account_id, pickle],
+            )
+            .map_err(|_| OlmError::Store)?;
+            sync_held_prekeys(tx, account_id, live_otk_pubs, live_fallback_pubs)
+        })
     }
 
     pub fn load_account(&self, account_id: &str) -> Result<Option<String>, OlmError> {
@@ -266,6 +297,47 @@ impl CipherStore {
         self.conn
             .execute_batch("DROP TABLE IF EXISTS seen_sessions;")
             .map_err(|_| OlmError::Store)
+    }
+
+    #[cfg(test)]
+    pub fn delete_seen_count_meta(&mut self) -> Result<(), OlmError> {
+        self.conn
+            .execute("DELETE FROM schema_meta WHERE k = 'seen_count'", [])
+            .map_err(|_| OlmError::Store)?;
+        Ok(())
+    }
+
+    #[cfg(test)]
+    pub fn prune_now(&mut self) -> Result<(), OlmError> {
+        self.with_immediate(|tx| {
+            prune_seen_outside_retention(tx, unix_now() as i64)?;
+            refresh_seen_count(tx)?;
+            Ok(())
+        })
+    }
+
+    #[cfg(test)]
+    pub fn forget_held_prekey(&mut self, account_id: &str, key_id: &str) -> Result<(), OlmError> {
+        self.conn
+            .execute(
+                "DELETE FROM held_prekeys WHERE account_id = ?1 AND key_id = ?2",
+                params![account_id, key_id],
+            )
+            .map_err(|_| OlmError::Store)?;
+        Ok(())
+    }
+
+    #[cfg(test)]
+    pub fn held_prekey_count(&self, account_id: &str) -> Result<usize, OlmError> {
+        let n: i64 = self
+            .conn
+            .query_row(
+                "SELECT COUNT(*) FROM held_prekeys WHERE account_id = ?1",
+                params![account_id],
+                |row| row.get(0),
+            )
+            .map_err(|_| OlmError::Store)?;
+        usize::try_from(n).map_err(|_| OlmError::Store)
     }
 
     #[cfg(test)]
@@ -455,11 +527,14 @@ pub(crate) fn persist_in_tx(tx: &Transaction<'_>, op: &PersistOp<'_>) -> Result<
     )
     .map_err(|_| OlmError::Store)?;
 
+    sync_held_prekeys(tx, op.account_id, op.live_otk_pubs, op.live_fallback_pubs)?;
+
     if op.mark_seen {
+        let prekey_id = op.seen_prekey_id.unwrap_or("");
         tx.execute(
-            "INSERT OR IGNORE INTO seen_sessions (session_id, peer_account_id, seen_at)
-             VALUES (?1, ?2, ?3)",
-            params![op.session_id, op.peer_account_id, now],
+            "INSERT OR IGNORE INTO seen_sessions (session_id, peer_account_id, seen_at, prekey_id)
+             VALUES (?1, ?2, ?3, ?4)",
+            params![op.session_id, op.peer_account_id, now, prekey_id],
         )
         .map_err(|_| OlmError::Store)?;
         prune_seen_outside_retention(tx, now)?;
@@ -590,21 +665,65 @@ fn pragma_string(conn: &Connection, name: &str) -> String {
 }
 
 fn apply_sqlcipher_key(conn: &Connection, key: &[u8; KEY_LEN]) -> Result<(), OlmError> {
-    let mut hex = Zeroizing::new(String::with_capacity(KEY_LEN * 2));
+    const PREFIX: &str = "PRAGMA key = \"x'";
+    const SUFFIX: &str = "'\";";
+    let hex_len = KEY_LEN * 2;
+    let mut hex = Zeroizing::new(String::with_capacity(hex_len));
     for byte in key {
         hex.push(HEX[(byte >> 4) as usize]);
         hex.push(HEX[(byte & 0x0f) as usize]);
     }
-    let mut pragma = Zeroizing::new(String::from("PRAGMA key = \"x'"));
+    let mut pragma = Zeroizing::new(String::with_capacity(PREFIX.len() + hex_len + SUFFIX.len()));
+    pragma.push_str(PREFIX);
     pragma.push_str(&hex);
-    pragma.push_str("'\";");
+    pragma.push_str(SUFFIX);
     hex.zeroize();
     let result = conn.execute_batch(&pragma);
     drop(pragma);
     result.map_err(|_| OlmError::WrongDbKey)
 }
 
+fn table_exists(conn: &Connection, name: &str) -> Result<bool, OlmError> {
+    let n: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?1",
+            params![name],
+            |row| row.get(0),
+        )
+        .map_err(|_| OlmError::Store)?;
+    Ok(n > 0)
+}
+
+fn meta_exists(conn: &Connection, key: &str) -> Result<bool, OlmError> {
+    if !table_exists(conn, "schema_meta")? {
+        return Ok(false);
+    }
+    let n: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM schema_meta WHERE k = ?1",
+            params![key],
+            |row| row.get(0),
+        )
+        .map_err(|_| OlmError::Store)?;
+    Ok(n > 0)
+}
+
+fn account_row_count(conn: &Connection) -> Result<i64, OlmError> {
+    if !table_exists(conn, "accounts")? {
+        return Ok(0);
+    }
+    conn.query_row("SELECT COUNT(*) FROM accounts", [], |row| row.get(0))
+        .map_err(|_| OlmError::Store)
+}
+
 fn migrate(conn: &Connection) -> Result<(), OlmError> {
+    let account_rows = account_row_count(conn)?;
+    let seen_table = table_exists(conn, "seen_sessions")?;
+    let seen_count_ok = meta_exists(conn, "seen_count")?;
+    if account_rows > 0 && (!seen_table || !seen_count_ok) {
+        return Err(OlmError::Store);
+    }
+
     conn.execute_batch(
         "
         CREATE TABLE IF NOT EXISTS schema_meta (
@@ -626,11 +745,6 @@ fn migrate(conn: &Connection) -> Result<(), OlmError> {
             last_used INTEGER NOT NULL DEFAULT 0,
             PRIMARY KEY (owner_account_id, session_id)
         );
-        CREATE TABLE IF NOT EXISTS seen_sessions (
-            session_id TEXT PRIMARY KEY NOT NULL,
-            peer_account_id TEXT NOT NULL,
-            seen_at INTEGER NOT NULL
-        );
         CREATE TABLE IF NOT EXISTS pinned_identities (
             account_id TEXT PRIMARY KEY NOT NULL,
             ed25519 TEXT NOT NULL,
@@ -641,16 +755,42 @@ fn migrate(conn: &Connection) -> Result<(), OlmError> {
             seq INTEGER NOT NULL,
             PRIMARY KEY (session_id, seq)
         );
-        INSERT OR IGNORE INTO schema_meta (k, v) VALUES ('version', '1');
-        INSERT OR IGNORE INTO schema_meta (k, v) VALUES ('seen_count', '0');
+        CREATE TABLE IF NOT EXISTS held_prekeys (
+            account_id TEXT NOT NULL,
+            key_id TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            PRIMARY KEY (account_id, key_id)
+        );
         ",
     )
     .map_err(|_| OlmError::Store)?;
+
+    if account_rows == 0 {
+        conn.execute_batch(
+            "
+            CREATE TABLE IF NOT EXISTS seen_sessions (
+                session_id TEXT PRIMARY KEY NOT NULL,
+                peer_account_id TEXT NOT NULL,
+                seen_at INTEGER NOT NULL,
+                prekey_id TEXT NOT NULL DEFAULT ''
+            );
+            INSERT OR IGNORE INTO schema_meta (k, v) VALUES ('version', '1');
+            INSERT OR IGNORE INTO schema_meta (k, v) VALUES ('seen_count', '0');
+            ",
+        )
+        .map_err(|_| OlmError::Store)?;
+    }
 
     if !column_exists(conn, "sessions", "last_used")? {
         conn.execute_batch(
             "ALTER TABLE sessions ADD COLUMN last_used INTEGER NOT NULL DEFAULT 0;
              UPDATE sessions SET last_used = created_at WHERE last_used = 0;",
+        )
+        .map_err(|_| OlmError::Store)?;
+    }
+    if table_exists(conn, "seen_sessions")? && !column_exists(conn, "seen_sessions", "prekey_id")? {
+        conn.execute_batch(
+            "ALTER TABLE seen_sessions ADD COLUMN prekey_id TEXT NOT NULL DEFAULT '';",
         )
         .map_err(|_| OlmError::Store)?;
     }
@@ -660,6 +800,9 @@ fn migrate(conn: &Connection) -> Result<(), OlmError> {
         return Err(OlmError::Store);
     }
     if version < SCHEMA_VERSION {
+        if !table_exists(conn, "seen_sessions")? || !meta_exists(conn, "seen_count")? {
+            return Err(OlmError::Store);
+        }
         let counted: i64 = conn
             .query_row("SELECT COUNT(*) FROM seen_sessions", [], |row| row.get(0))
             .map_err(|_| OlmError::Store)?;
@@ -759,10 +902,43 @@ fn enforce_session_limit(tx: &Transaction<'_>, owner: &str, peer: &str) -> Resul
     Ok(())
 }
 
+fn sync_held_prekeys(
+    tx: &Transaction<'_>,
+    account_id: &str,
+    otk_pubs: &[String],
+    fallback_pubs: &[String],
+) -> Result<(), OlmError> {
+    tx.execute(
+        "DELETE FROM held_prekeys WHERE account_id = ?1",
+        params![account_id],
+    )
+    .map_err(|_| OlmError::Store)?;
+    for pub_key in otk_pubs {
+        tx.execute(
+            "INSERT OR IGNORE INTO held_prekeys (account_id, key_id, kind)
+             VALUES (?1, ?2, 'otk')",
+            params![account_id, pub_key],
+        )
+        .map_err(|_| OlmError::Store)?;
+    }
+    for pub_key in fallback_pubs {
+        tx.execute(
+            "INSERT OR IGNORE INTO held_prekeys (account_id, key_id, kind)
+             VALUES (?1, ?2, 'fallback')",
+            params![account_id, pub_key],
+        )
+        .map_err(|_| OlmError::Store)?;
+    }
+    Ok(())
+}
+
 fn prune_seen_outside_retention(tx: &Transaction<'_>, now: i64) -> Result<(), OlmError> {
     let cutoff = now.saturating_sub(SEEN_RETENTION_SECS as i64);
     tx.execute(
-        "DELETE FROM seen_sessions WHERE seen_at < ?1",
+        "DELETE FROM seen_sessions
+         WHERE seen_at < ?1
+           AND prekey_id != ''
+           AND prekey_id NOT IN (SELECT key_id FROM held_prekeys)",
         params![cutoff],
     )
     .map_err(|_| OlmError::Store)?;
@@ -781,11 +957,21 @@ fn refresh_seen_count(tx: &Transaction<'_>) -> Result<(), OlmError> {
     Ok(())
 }
 
-fn unix_now() -> u64 {
-    SystemTime::now()
+pub(crate) fn unix_now() -> u64 {
+    let real = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
-        .unwrap_or(0)
+        .unwrap_or(0);
+    let skew = CLOCK_SKEW_SECS.with(Cell::get);
+    i64::try_from(real)
+        .unwrap_or(i64::MAX)
+        .saturating_add(skew)
+        .clamp(0, i64::MAX) as u64
+}
+
+#[cfg(test)]
+pub(crate) fn test_set_clock_skew(secs: i64) {
+    CLOCK_SKEW_SECS.with(|c| c.set(secs));
 }
 
 #[cfg(test)]
@@ -836,6 +1022,9 @@ mod tests {
             mark_seen: true,
             inbound_receipt: true,
             enforce_session_limit: true,
+            seen_prekey_id: None,
+            live_otk_pubs: &[],
+            live_fallback_pubs: &[],
         }
     }
 
@@ -1026,5 +1215,80 @@ mod tests {
             .expect("evicted")
             .is_none());
         assert!(store.is_seen("sid-1").expect("seen kept"));
+    }
+
+    #[test]
+    fn open_fails_closed_when_account_exists_without_anti_replay() {
+        let dir = TempDir::new();
+        let path = db_path(dir.path());
+        {
+            let mut store = CipherStore::open(&path, &key(9)).expect("open");
+            store
+                .persist(dummy_op("bob", "sid-1", "pickle"))
+                .expect("persist");
+            store.drop_seen_table().expect("drop table");
+        }
+        assert!(matches!(
+            CipherStore::open(&path, &key(9)),
+            Err(OlmError::Store)
+        ));
+    }
+
+    #[test]
+    fn open_fails_closed_when_account_exists_without_seen_count() {
+        let dir = TempDir::new();
+        let path = db_path(dir.path());
+        {
+            let mut store = CipherStore::open(&path, &key(10)).expect("open");
+            store
+                .persist(dummy_op("bob", "sid-1", "pickle"))
+                .expect("persist");
+            store.delete_seen_count_meta().expect("drop counter");
+        }
+        assert!(matches!(
+            CipherStore::open(&path, &key(10)),
+            Err(OlmError::Store)
+        ));
+    }
+
+    #[test]
+    fn prune_keeps_seen_while_prekey_held_then_drops_after_key_gone() {
+        let dir = TempDir::new();
+        let mut store = CipherStore::open(&db_path(dir.path()), &key(11)).expect("open");
+        let fallback = "fb-pub".to_string();
+        let live = [fallback.clone()];
+        store
+            .persist(PersistOp {
+                account_id: "bob",
+                account_pickle: "pickle",
+                session_id: "sid-fb",
+                peer_account_id: "peer",
+                peer_curve25519: "curve",
+                peer_ed25519: "ed",
+                session_pickle: "pickle",
+                pin: Some(("peer", "ed", "curve")),
+                mark_seen: true,
+                inbound_receipt: true,
+                enforce_session_limit: true,
+                seen_prekey_id: Some("fb-pub"),
+                live_otk_pubs: &[],
+                live_fallback_pubs: &live,
+            })
+            .expect("persist");
+        test_set_clock_skew(SEEN_RETENTION_SECS as i64 + 60);
+        store.prune_now().expect("prune while held");
+        assert!(
+            store.is_seen("sid-fb").expect("kept"),
+            "seen row must survive the window while the fallback is still held"
+        );
+        store
+            .forget_held_prekey("bob", "fb-pub")
+            .expect("rotate fallback");
+        store.prune_now().expect("prune after rotate");
+        assert!(
+            !store.is_seen("sid-fb").expect("gone"),
+            "seen row prunes only after the key is gone and the window has passed"
+        );
+        test_set_clock_skew(0);
     }
 }
