@@ -29,7 +29,8 @@ let package = Package(
                 .linkedFramework("Security"),
                 .linkedFramework("SystemConfiguration"),
                 .linkedLibrary("c++"),
-                .linkedLibrary("resolv")
+                .linkedLibrary("resolv"),
+                .linkedLibrary("z")
             ]
         )
     ]

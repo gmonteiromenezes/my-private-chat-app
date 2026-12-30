@@ -12,12 +12,14 @@ Público inicial: uso pessoal e de amigos. v1: **apenas chat 1:1** (sem grupos).
 [aparelho]  --HTTPS + WebSocket-->  [API]
    |                                   |
    | cifra / decifra                   | armazena ciphertext
-   | chaves privadas                   | metadados mínimos
+   | chaves do banco e dos pickles     | metadados mínimos
    | Keychain / Keystore               | nunca lê plaintext
+   | pickles + estado: SQLCipher       |
 ```
 
 - Cifragem e decifragem acontecem **somente no aparelho**.
-- Chaves privadas **nunca** saem do aparelho. Só no Keychain (iOS) / Keystore (Android), nunca em `localStorage`, Preferences ou arquivo em claro.
+- Chaves privadas **nunca** saem do aparelho. A chave do banco SQLCipher e a chave dos pickles (`AccountPickle.encrypt` / `SessionPickle.encrypt`) ficam só no Keychain (iOS) / Keystore (Android), nunca em `localStorage`, Preferences ou arquivo em claro.
+- **Exceção (ADR 0001):** pickles cifrados e o estado do protocolo ficam num banco SQLCipher acessado só pelo código nativo, excluído de backups (`noBackupFilesDir` no Android; Application Support com `isExcludedFromBackup` e proteção de arquivo no iOS). Nenhuma outra cópia dessas chaves é persistida.
 - O servidor transporta e persiste ciphertext; não recebe material de chave privada.
 
 ## Decisões já tomadas

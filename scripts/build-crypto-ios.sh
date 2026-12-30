@@ -8,6 +8,16 @@ if [[ "$(uname -s)" != "Darwin" ]]; then
   exit 1
 fi
 
+# OpenSSL 3/4 vendored (sqlcipher) precisa de perl e make (Xcode CLT).
+if ! command -v perl >/dev/null 2>&1; then
+  echo "Instale perl (vem com as Command Line Tools do Xcode) para compilar o OpenSSL vendored." >&2
+  exit 1
+fi
+if ! command -v make >/dev/null 2>&1; then
+  echo "Instale make (Xcode CLT) para compilar o OpenSSL vendored." >&2
+  exit 1
+fi
+
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 CRATE="$ROOT/native/mpc-olm"
 PLUGIN="$ROOT/plugins/mpc-olm"

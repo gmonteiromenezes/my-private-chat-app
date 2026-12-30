@@ -71,7 +71,16 @@ describe('sanitizeOlmResult', () => {
   });
 
   it('keeps opaque security error codes', () => {
-    for (const errorCode of ['invalid_signature', 'identity_mismatch', 'replay', 'malformed_key']) {
+    for (const errorCode of [
+      'invalid_signature',
+      'identity_mismatch',
+      'replay',
+      'malformed_key',
+      'expired',
+      'missing_db_key',
+      'cipher_version',
+      'wrong_db_key',
+    ]) {
       const result = sanitizeOlmResult({
         ok: false,
         durationMs: 1,

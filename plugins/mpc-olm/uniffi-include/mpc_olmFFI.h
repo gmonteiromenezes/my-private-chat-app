@@ -243,120 +243,138 @@ typedef void (*UniffiForeignFutureCompleteVoid)(uint64_t, UniffiForeignFutureRes
     );
 
 #endif
-#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_SECURE_STORE_METHOD0
-#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_SECURE_STORE_METHOD0
-typedef void (*UniffiCallbackInterfaceSecureStoreMethod0)(uint64_t, RustBuffer, RustBuffer, void* _Nonnull, 
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_KEY_VAULT_METHOD0
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_KEY_VAULT_METHOD0
+typedef void (*UniffiCallbackInterfaceKeyVaultMethod0)(uint64_t, RustBuffer* _Nonnull, 
         RustCallStatus *_Nonnull uniffiCallStatus
     );
 
 #endif
-#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_SECURE_STORE_METHOD1
-#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_SECURE_STORE_METHOD1
-typedef void (*UniffiCallbackInterfaceSecureStoreMethod1)(uint64_t, RustBuffer, RustBuffer* _Nonnull, 
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_KEY_VAULT_METHOD1
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_KEY_VAULT_METHOD1
+typedef void (*UniffiCallbackInterfaceKeyVaultMethod1)(uint64_t, RustBuffer* _Nonnull, 
         RustCallStatus *_Nonnull uniffiCallStatus
     );
 
 #endif
-#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_SECURE_STORE_METHOD2
-#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_SECURE_STORE_METHOD2
-typedef void (*UniffiCallbackInterfaceSecureStoreMethod2)(uint64_t, RustBuffer, void* _Nonnull, 
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_KEY_VAULT_METHOD2
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_KEY_VAULT_METHOD2
+typedef void (*UniffiCallbackInterfaceKeyVaultMethod2)(uint64_t, RustBuffer* _Nonnull, 
         RustCallStatus *_Nonnull uniffiCallStatus
     );
 
 #endif
-#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_SECURE_STORE_METHOD3
-#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_SECURE_STORE_METHOD3
-typedef void (*UniffiCallbackInterfaceSecureStoreMethod3)(uint64_t, void* _Nonnull, 
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_KEY_VAULT_METHOD3
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_KEY_VAULT_METHOD3
+typedef void (*UniffiCallbackInterfaceKeyVaultMethod3)(uint64_t, RustBuffer* _Nonnull, 
         RustCallStatus *_Nonnull uniffiCallStatus
     );
 
 #endif
-#ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_SECURE_STORE
-#define UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_SECURE_STORE
-typedef struct UniffiVTableCallbackInterfaceSecureStore {
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_KEY_VAULT_METHOD4
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_KEY_VAULT_METHOD4
+typedef void (*UniffiCallbackInterfaceKeyVaultMethod4)(uint64_t, void* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
+#ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_KEY_VAULT
+#define UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_KEY_VAULT
+typedef struct UniffiVTableCallbackInterfaceKeyVault {
     UniffiCallbackInterfaceFree _Nonnull uniffiFree;
     UniffiCallbackInterfaceClone _Nonnull uniffiClone;
-    UniffiCallbackInterfaceSecureStoreMethod0 _Nonnull put;
-    UniffiCallbackInterfaceSecureStoreMethod1 _Nonnull get;
-    UniffiCallbackInterfaceSecureStoreMethod2 _Nonnull delete;
-    UniffiCallbackInterfaceSecureStoreMethod3 _Nonnull reset;
-} UniffiVTableCallbackInterfaceSecureStore;
+    UniffiCallbackInterfaceKeyVaultMethod0 _Nonnull peekDbKey;
+    UniffiCallbackInterfaceKeyVaultMethod1 _Nonnull peekPickleKey;
+    UniffiCallbackInterfaceKeyVaultMethod2 _Nonnull getOrCreateDbKey;
+    UniffiCallbackInterfaceKeyVaultMethod3 _Nonnull getOrCreatePickleKey;
+    UniffiCallbackInterfaceKeyVaultMethod4 _Nonnull wipe;
+} UniffiVTableCallbackInterfaceKeyVault;
 
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_CLONE_MEMORYSECURESTORE
-#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_CLONE_MEMORYSECURESTORE
-uint64_t uniffi_mpc_olm_fn_clone_memorysecurestore(uint64_t handle, RustCallStatus *_Nonnull out_status
+#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_CLONE_KEYVAULT
+#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_CLONE_KEYVAULT
+uint64_t uniffi_mpc_olm_fn_clone_keyvault(uint64_t handle, RustCallStatus *_Nonnull out_status
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_FREE_MEMORYSECURESTORE
-#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_FREE_MEMORYSECURESTORE
-void uniffi_mpc_olm_fn_free_memorysecurestore(uint64_t handle, RustCallStatus *_Nonnull out_status
+#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_FREE_KEYVAULT
+#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_FREE_KEYVAULT
+void uniffi_mpc_olm_fn_free_keyvault(uint64_t handle, RustCallStatus *_Nonnull out_status
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_CONSTRUCTOR_MEMORYSECURESTORE_NEW
-#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_CONSTRUCTOR_MEMORYSECURESTORE_NEW
-uint64_t uniffi_mpc_olm_fn_constructor_memorysecurestore_new(RustCallStatus *_Nonnull out_status
+#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_INIT_CALLBACK_VTABLE_KEYVAULT
+#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_INIT_CALLBACK_VTABLE_KEYVAULT
+void uniffi_mpc_olm_fn_init_callback_vtable_keyvault(const UniffiVTableCallbackInterfaceKeyVault* _Nonnull vtable
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_KEYVAULT_PEEK_DB_KEY
+#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_KEYVAULT_PEEK_DB_KEY
+RustBuffer uniffi_mpc_olm_fn_method_keyvault_peek_db_key(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_KEYVAULT_PEEK_PICKLE_KEY
+#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_KEYVAULT_PEEK_PICKLE_KEY
+RustBuffer uniffi_mpc_olm_fn_method_keyvault_peek_pickle_key(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_KEYVAULT_GET_OR_CREATE_DB_KEY
+#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_KEYVAULT_GET_OR_CREATE_DB_KEY
+RustBuffer uniffi_mpc_olm_fn_method_keyvault_get_or_create_db_key(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_KEYVAULT_GET_OR_CREATE_PICKLE_KEY
+#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_KEYVAULT_GET_OR_CREATE_PICKLE_KEY
+RustBuffer uniffi_mpc_olm_fn_method_keyvault_get_or_create_pickle_key(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_KEYVAULT_WIPE
+#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_KEYVAULT_WIPE
+void uniffi_mpc_olm_fn_method_keyvault_wipe(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_CLONE_MEMORYKEYVAULT
+#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_CLONE_MEMORYKEYVAULT
+uint64_t uniffi_mpc_olm_fn_clone_memorykeyvault(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_FREE_MEMORYKEYVAULT
+#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_FREE_MEMORYKEYVAULT
+void uniffi_mpc_olm_fn_free_memorykeyvault(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_CONSTRUCTOR_MEMORYKEYVAULT_NEW
+#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_CONSTRUCTOR_MEMORYKEYVAULT_NEW
+uint64_t uniffi_mpc_olm_fn_constructor_memorykeyvault_new(RustCallStatus *_Nonnull out_status
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_MEMORYSECURESTORE_DELETE
-#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_MEMORYSECURESTORE_DELETE
-void uniffi_mpc_olm_fn_method_memorysecurestore_delete(uint64_t ptr, RustBuffer key, RustCallStatus *_Nonnull out_status
+#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_MEMORYKEYVAULT_GET_OR_CREATE_DB_KEY
+#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_MEMORYKEYVAULT_GET_OR_CREATE_DB_KEY
+RustBuffer uniffi_mpc_olm_fn_method_memorykeyvault_get_or_create_db_key(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_MEMORYSECURESTORE_GET
-#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_MEMORYSECURESTORE_GET
-RustBuffer uniffi_mpc_olm_fn_method_memorysecurestore_get(uint64_t ptr, RustBuffer key, RustCallStatus *_Nonnull out_status
+#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_MEMORYKEYVAULT_GET_OR_CREATE_PICKLE_KEY
+#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_MEMORYKEYVAULT_GET_OR_CREATE_PICKLE_KEY
+RustBuffer uniffi_mpc_olm_fn_method_memorykeyvault_get_or_create_pickle_key(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_MEMORYSECURESTORE_PUT
-#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_MEMORYSECURESTORE_PUT
-void uniffi_mpc_olm_fn_method_memorysecurestore_put(uint64_t ptr, RustBuffer key, RustBuffer value, RustCallStatus *_Nonnull out_status
+#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_MEMORYKEYVAULT_PEEK_DB_KEY
+#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_MEMORYKEYVAULT_PEEK_DB_KEY
+RustBuffer uniffi_mpc_olm_fn_method_memorykeyvault_peek_db_key(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_MEMORYSECURESTORE_RESET
-#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_MEMORYSECURESTORE_RESET
-void uniffi_mpc_olm_fn_method_memorysecurestore_reset(uint64_t ptr, RustCallStatus *_Nonnull out_status
+#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_MEMORYKEYVAULT_PEEK_PICKLE_KEY
+#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_MEMORYKEYVAULT_PEEK_PICKLE_KEY
+RustBuffer uniffi_mpc_olm_fn_method_memorykeyvault_peek_pickle_key(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_CLONE_SECURESTORE
-#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_CLONE_SECURESTORE
-uint64_t uniffi_mpc_olm_fn_clone_securestore(uint64_t handle, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_FREE_SECURESTORE
-#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_FREE_SECURESTORE
-void uniffi_mpc_olm_fn_free_securestore(uint64_t handle, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_INIT_CALLBACK_VTABLE_SECURESTORE
-#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_INIT_CALLBACK_VTABLE_SECURESTORE
-void uniffi_mpc_olm_fn_init_callback_vtable_securestore(const UniffiVTableCallbackInterfaceSecureStore* _Nonnull vtable
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_SECURESTORE_PUT
-#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_SECURESTORE_PUT
-void uniffi_mpc_olm_fn_method_securestore_put(uint64_t ptr, RustBuffer key, RustBuffer value, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_SECURESTORE_GET
-#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_SECURESTORE_GET
-RustBuffer uniffi_mpc_olm_fn_method_securestore_get(uint64_t ptr, RustBuffer key, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_SECURESTORE_DELETE
-#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_SECURESTORE_DELETE
-void uniffi_mpc_olm_fn_method_securestore_delete(uint64_t ptr, RustBuffer key, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_SECURESTORE_RESET
-#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_SECURESTORE_RESET
-void uniffi_mpc_olm_fn_method_securestore_reset(uint64_t ptr, RustCallStatus *_Nonnull out_status
+#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_MEMORYKEYVAULT_WIPE
+#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_METHOD_MEMORYKEYVAULT_WIPE
+void uniffi_mpc_olm_fn_method_memorykeyvault_wipe(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_FUNC_RUN_LOCAL_ROUNDTRIP
 #define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_FN_FUNC_RUN_LOCAL_ROUNDTRIP
-RustBuffer uniffi_mpc_olm_fn_func_run_local_roundtrip(uint64_t store, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_mpc_olm_fn_func_run_local_roundtrip(uint64_t vault, RustBuffer db_dir, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_FFI_MPC_OLM_RUSTBUFFER_ALLOC
@@ -625,57 +643,69 @@ uint16_t uniffi_mpc_olm_checksum_func_run_local_roundtrip(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_MEMORYSECURESTORE_DELETE
-#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_MEMORYSECURESTORE_DELETE
-uint16_t uniffi_mpc_olm_checksum_method_memorysecurestore_delete(void
+#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_KEYVAULT_PEEK_DB_KEY
+#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_KEYVAULT_PEEK_DB_KEY
+uint16_t uniffi_mpc_olm_checksum_method_keyvault_peek_db_key(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_MEMORYSECURESTORE_GET
-#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_MEMORYSECURESTORE_GET
-uint16_t uniffi_mpc_olm_checksum_method_memorysecurestore_get(void
+#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_KEYVAULT_PEEK_PICKLE_KEY
+#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_KEYVAULT_PEEK_PICKLE_KEY
+uint16_t uniffi_mpc_olm_checksum_method_keyvault_peek_pickle_key(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_MEMORYSECURESTORE_PUT
-#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_MEMORYSECURESTORE_PUT
-uint16_t uniffi_mpc_olm_checksum_method_memorysecurestore_put(void
+#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_KEYVAULT_GET_OR_CREATE_DB_KEY
+#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_KEYVAULT_GET_OR_CREATE_DB_KEY
+uint16_t uniffi_mpc_olm_checksum_method_keyvault_get_or_create_db_key(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_MEMORYSECURESTORE_RESET
-#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_MEMORYSECURESTORE_RESET
-uint16_t uniffi_mpc_olm_checksum_method_memorysecurestore_reset(void
+#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_KEYVAULT_GET_OR_CREATE_PICKLE_KEY
+#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_KEYVAULT_GET_OR_CREATE_PICKLE_KEY
+uint16_t uniffi_mpc_olm_checksum_method_keyvault_get_or_create_pickle_key(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_SECURESTORE_PUT
-#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_SECURESTORE_PUT
-uint16_t uniffi_mpc_olm_checksum_method_securestore_put(void
+#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_KEYVAULT_WIPE
+#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_KEYVAULT_WIPE
+uint16_t uniffi_mpc_olm_checksum_method_keyvault_wipe(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_SECURESTORE_GET
-#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_SECURESTORE_GET
-uint16_t uniffi_mpc_olm_checksum_method_securestore_get(void
+#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_MEMORYKEYVAULT_GET_OR_CREATE_DB_KEY
+#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_MEMORYKEYVAULT_GET_OR_CREATE_DB_KEY
+uint16_t uniffi_mpc_olm_checksum_method_memorykeyvault_get_or_create_db_key(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_SECURESTORE_DELETE
-#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_SECURESTORE_DELETE
-uint16_t uniffi_mpc_olm_checksum_method_securestore_delete(void
+#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_MEMORYKEYVAULT_GET_OR_CREATE_PICKLE_KEY
+#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_MEMORYKEYVAULT_GET_OR_CREATE_PICKLE_KEY
+uint16_t uniffi_mpc_olm_checksum_method_memorykeyvault_get_or_create_pickle_key(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_SECURESTORE_RESET
-#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_SECURESTORE_RESET
-uint16_t uniffi_mpc_olm_checksum_method_securestore_reset(void
+#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_MEMORYKEYVAULT_PEEK_DB_KEY
+#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_MEMORYKEYVAULT_PEEK_DB_KEY
+uint16_t uniffi_mpc_olm_checksum_method_memorykeyvault_peek_db_key(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_CONSTRUCTOR_MEMORYSECURESTORE_NEW
-#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_CONSTRUCTOR_MEMORYSECURESTORE_NEW
-uint16_t uniffi_mpc_olm_checksum_constructor_memorysecurestore_new(void
+#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_MEMORYKEYVAULT_PEEK_PICKLE_KEY
+#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_MEMORYKEYVAULT_PEEK_PICKLE_KEY
+uint16_t uniffi_mpc_olm_checksum_method_memorykeyvault_peek_pickle_key(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_MEMORYKEYVAULT_WIPE
+#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_METHOD_MEMORYKEYVAULT_WIPE
+uint16_t uniffi_mpc_olm_checksum_method_memorykeyvault_wipe(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_CONSTRUCTOR_MEMORYKEYVAULT_NEW
+#define UNIFFI_FFIDEF_UNIFFI_MPC_OLM_CHECKSUM_CONSTRUCTOR_MEMORYKEYVAULT_NEW
+uint16_t uniffi_mpc_olm_checksum_constructor_memorykeyvault_new(void
     
 );
 #endif

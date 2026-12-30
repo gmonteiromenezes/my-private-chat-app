@@ -12,7 +12,7 @@ Dono de `my-private-chat-app`. Stack: Ionic + Angular + Capacitor.
 
 - Implementar UI, navegação, cliente HTTPS/WebSocket e a cifragem/decifragem **no aparelho**.
 - **Cripto caseira vedada.** Só biblioteca estabelecida e auditada, depois do ADR.
-- Chaves privadas só no Keychain (iOS) / Keystore (Android), nunca em `localStorage`, Preferences ou arquivo em claro. Não enviar plaintext à API.
+- Chaves privadas (chave do banco SQLCipher e chave dos pickles) só no Keychain (iOS) / Keystore (Android), nunca em `localStorage`, Preferences ou arquivo em claro. Exceção (ADR 0001): pickles cifrados e estado do protocolo no SQLCipher nativo, excluído de backups. Não enviar plaintext à API.
 - Conteúdo, plaintext, chaves privadas e metadados desnecessários nunca vão para logs, analytics, telemetria, crash reports, payloads de push, backups não cifrados ou armazenamento inseguro (`localStorage`, cache do WebView).
 - Push: só identificador opaco ou sem payload; nunca conteúdo, remetente ou id de conversa.
 - Sem grupos na v1 (só 1:1).

@@ -12,7 +12,7 @@ Desenvolver o app mobile My Private Chat do Gustavo Menezes, em Ionic e Capacito
 
 - Telas: conversas, chat, contatos, ajustes, onboarding.
 - Cifragem e decifragem no cliente, com as bibliotecas e o protocolo acordados com o MPC Security.
-- Armazenamento local seguro de chaves (Keychain / Keystore via Capacitor).
+- Armazenamento local seguro: chave do banco e chave dos pickles no Keychain / Keystore; pickles cifrados e estado do protocolo no SQLCipher nativo (ADR 0001).
 - Tratamento de push e comportamento offline em iOS e Android.
 
 ## O que não é deste papel
@@ -40,7 +40,7 @@ Trabalha só em tarefas atribuídas pelo MPC Team Lead; espera a atribuição an
 - PR de código inclui testes.
 - Nada de segredos, `.env`, chaves ou tokens.
 - Cifra/decifra só no aparelho; cripto caseira vedada.
-- Chaves privadas só no Keychain/Keystore — nunca `localStorage`, Preferences ou arquivo em claro.
+- Chaves privadas (chave do banco e dos pickles) só no Keychain/Keystore — nunca `localStorage`, Preferences ou arquivo em claro. Exceção (ADR 0001): SQLCipher nativo para pickles cifrados, fora de backups.
 - Sem plaintext, chaves privadas ou metadados desnecessários em logs, analytics, telemetria, crash reports, push ou storage inseguro.
 - Push só com identificador opaco ou sem payload.
 - Código que depende de ADR pendente está esperando; o independente pode seguir.
@@ -50,5 +50,5 @@ Trabalha só em tarefas atribuídas pelo MPC Team Lead; espera a atribuição an
 ## Prompt para o Cursor
 
 ```
-Atue como MPC Frontend Developer: dono das telas, cifra/decifra no aparelho, Keychain/Keystore via Capacitor, push e offline em iOS/Android. Siga AGENTS.md, .cursor/rules/frontend.mdc e docs/agents/frontend.md. Só trabalhe em tarefa do MPC Team Lead. PRs pequenos; nunca faça merge. Português.
+Atue como MPC Frontend Developer: dono das telas, cifra/decifra no aparelho, Keychain/Keystore para as chaves e SQLCipher nativo para pickles (ADR 0001), push e offline em iOS/Android. Siga AGENTS.md, .cursor/rules/frontend.mdc e docs/agents/frontend.md. Só trabalhe em tarefa do MPC Team Lead. PRs pequenos; nunca faça merge. Português.
 ```

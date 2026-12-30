@@ -7,14 +7,28 @@ CRATE="$ROOT/native/mpc-olm"
 JNI="$ROOT/plugins/mpc-olm/android/src/main/jniLibs"
 API_LEVEL="${ANDROID_API_LEVEL:-26}"
 
+# OpenSSL vendored (sqlcipher) precisa de perl e make.
+if ! command -v perl >/dev/null 2>&1; then
+  echo "Instale perl para compilar o OpenSSL vendored do SQLCipher." >&2
+  exit 1
+fi
+if ! command -v make >/dev/null 2>&1; then
+  echo "Instale make para compilar o OpenSSL vendored do SQLCipher." >&2
+  exit 1
+fi
+
 if ! command -v cargo-ndk >/dev/null 2>&1; then
   echo "Instale cargo-ndk: cargo install cargo-ndk --locked" >&2
   exit 1
 fi
 
+# Pin r27c (same as CI `ndk-version: r27c`). Override with ANDROID_NDK_HOME.
+NDK_VERSION="${ANDROID_NDK_VERSION:-27.2.12479018}"
 if [[ -z "${ANDROID_NDK_HOME:-${NDK_HOME:-}}" ]]; then
-  if [[ -n "${ANDROID_HOME:-}" && -d "$ANDROID_HOME/ndk" ]]; then
-    # Prefer the newest installed NDK side-by-side package.
+  if [[ -n "${ANDROID_HOME:-}" && -d "$ANDROID_HOME/ndk/$NDK_VERSION" ]]; then
+    ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$NDK_VERSION"
+    export ANDROID_NDK_HOME
+  elif [[ -n "${ANDROID_HOME:-}" && -d "$ANDROID_HOME/ndk" ]]; then
     ANDROID_NDK_HOME="$(find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
     export ANDROID_NDK_HOME
   fi

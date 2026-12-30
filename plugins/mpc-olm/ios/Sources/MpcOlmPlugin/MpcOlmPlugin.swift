@@ -2,8 +2,8 @@ import Foundation
 import Capacitor
 
 /// UniFFI free function. Aliased so the @objc plugin method does not shadow it.
-private func uniffiRunLocalRoundtrip(store: SecureStore) throws -> RoundtripResult {
-    try runLocalRoundtrip(store: store)
+private func uniffiRunLocalRoundtrip(vault: KeyVault, dbDir: String) throws -> RoundtripResult {
+    try runLocalRoundtrip(vault: vault, dbDir: dbDir)
 }
 
 @objc(MpcOlmPlugin)
@@ -17,7 +17,12 @@ public class MpcOlmPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func runLocalRoundtrip(_ call: CAPPluginCall) {
 #if DEBUG
         do {
-            let result = try uniffiRunLocalRoundtrip(store: KeychainStore())
+            let vault = KeychainVault()
+            try vault.discardLegacyProbeItems()
+            let dir = try Self.probeDirectory()
+            try Self.protectDirectory(dir)
+            let result = try uniffiRunLocalRoundtrip(vault: vault, dbDir: dir.path)
+            try Self.protectDirectory(dir)
             call.resolve(Self.payload(from: result))
         } catch {
             call.resolve(Self.failure(code: Self.code(from: error)))
@@ -25,6 +30,52 @@ public class MpcOlmPlugin: CAPPlugin, CAPBridgedPlugin {
 #else
         call.resolve(Self.failure(code: "unavailable"))
 #endif
+    }
+
+    private static func probeDirectory() throws -> URL {
+        let fm = FileManager.default
+        let base = try fm.url(
+            for: .applicationSupportDirectory,
+            in: .userDomainMask,
+            appropriateFor: nil,
+            create: true
+        )
+        let dir = base.appendingPathComponent("mpc-olm-probe", isDirectory: true)
+        if !fm.fileExists(atPath: dir.path) {
+            try fm.createDirectory(
+                at: dir,
+                withIntermediateDirectories: true,
+                attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication]
+            )
+        }
+        try protectDirectory(dir)
+        return dir
+    }
+
+    private static func protectDirectory(_ dir: URL) throws {
+        do {
+            var dirUrl = dir
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try dirUrl.setResourceValues(values)
+            let fm = FileManager.default
+            try fm.setAttributes(
+                [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
+                ofItemAtPath: dir.path
+            )
+            let files = try fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
+            for var file in files {
+                var fileValues = URLResourceValues()
+                fileValues.isExcludedFromBackup = true
+                try file.setResourceValues(fileValues)
+                try fm.setAttributes(
+                    [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
+                    ofItemAtPath: file.path
+                )
+            }
+        } catch {
+            throw StoreError.WriteFailed
+        }
     }
 
     private static func payload(from result: RoundtripResult) -> [String: Any] {
@@ -77,6 +128,10 @@ public class MpcOlmPlugin: CAPPlugin, CAPBridgedPlugin {
             case .Replay: return "replay"
             case .MalformedKey: return "malformed_key"
             case .Busy: return "busy"
+            case .Expired: return "expired"
+            case .MissingDbKey: return "missing_db_key"
+            case .CipherVersion: return "cipher_version"
+            case .WrongDbKey: return "wrong_db_key"
             }
         }
         if error is StoreError {

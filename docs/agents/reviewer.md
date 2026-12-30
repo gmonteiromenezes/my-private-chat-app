@@ -46,7 +46,7 @@ Checklist da revisão (uma vez, PR pronto) — detalhe em `.cursor/rules/reviewe
 - Corresponde à tarefa? Correto? Testado? Pequeno o bastante?
 - Conventional Commit? Branch a partir de `master`?
 - Sem plaintext, chaves, segredos em código, logs ou analytics?
-- Cifra/decifra só no aparelho? Sem cripto caseira? Keychain/Keystore?
+- Cifra/decifra só no aparelho? Sem cripto caseira? Keychain/Keystore para as chaves, SQLCipher nativo só para pickles cifrados (ADR 0001)?
 - Push só identificador opaco ou sem payload?
 - Crypto/auth/metadados teve o MPC Security?
 - Código que depende de ADR pendente está esperando?

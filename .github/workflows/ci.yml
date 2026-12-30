@@ -94,7 +94,7 @@ jobs:
   rust:
     name: cargo test, clippy e licenças
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     defaults:
       run:
         working-directory: native/mpc-olm
@@ -125,6 +125,11 @@ jobs:
         with:
           tool: cargo-deny,cargo-audit
 
+      - name: perl e make (OpenSSL vendored)
+        run: |
+          perl --version
+          make --version
+
       - name: rustfmt
         run: cargo fmt --all -- --check
 
@@ -152,8 +157,8 @@ jobs:
 
   rust-android:
     name: cargo-ndk e gradle assembleDebug
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -211,6 +216,11 @@ jobs:
           ndk-version: r27c
           add-to-path: false
 
+      - name: perl e make (OpenSSL vendored)
+        run: |
+          perl --version
+          make --version
+
       - name: Instalar cargo-ndk
         uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
         with:
@@ -234,10 +244,19 @@ jobs:
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon
 
+      - name: Testes JVM do plugin mpc-olm
+        working-directory: android
+        run: ./gradlew :mpc-olm:testDebugUnitTest --no-daemon
+
   rust-ios:
     name: xcframework e xcodebuild
-    runs-on: macos-latest
-    timeout-minutes: 45
+    # Pedido: macos-15 (ARM). O pool arm64 (macos-latest / macos-15) está a
+    # cancelar jobs sem runner após ~15 min (runner_id 0, steps vazios —
+    # "job was not acquired by Runner of type hosted" / capacity). O Intel
+    # é outro pool; o script já faz lipo x86_64 + aarch64-sim. Ver
+    # github.com/orgs/community/discussions/211885.
+    runs-on: macos-15-intel
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -268,6 +287,11 @@ jobs:
             native/mpc-olm/target
           key: cargo-mpc-olm-ios-${{ hashFiles('native/mpc-olm/Cargo.lock') }}
           restore-keys: cargo-mpc-olm-ios-
+
+      - name: perl e make (OpenSSL vendored)
+        run: |
+          perl --version
+          make --version
 
       - name: xcframework (device + simulator)
         run: ./scripts/build-crypto-ios.sh

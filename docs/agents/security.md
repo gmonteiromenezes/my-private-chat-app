@@ -38,7 +38,7 @@ Coordena pelo MPC Team Lead e espera atribuição antes de começar. O encaminha
 - O MPC Reviewer revisa cada PR **uma vez**, quando estiver marcado como pronto.
 - O MPC Security participa de qualquer design que toque criptografia, chaves, autenticação ou metadados.
 - Mensagens curtas. Sem atualizações de status que ninguém pediu. Só acionar um colega quando houver trabalho real.
-- Cripto caseira vedada. E2E, Keychain/Keystore, logs e push: `AGENTS.md` e `.cursor/rules/security.mdc`.
+- Cripto caseira vedada. E2E, Keychain/Keystore (chaves do banco e dos pickles), SQLCipher nativo para pickles cifrados (ADR 0001), logs e push: `AGENTS.md` e `.cursor/rules/security.mdc`.
 
 ## Checklist antes de marcar o PR como pronto
 
