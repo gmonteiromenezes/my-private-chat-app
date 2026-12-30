@@ -594,7 +594,7 @@ const PERSIST_OUTBOUND_NEW: PersistFlags = PersistFlags {
     enforce_session_limit: true,
 };
 const PERSIST_AFTER_REPLY: PersistFlags = PersistFlags {
-    mark_seen: true,
+    mark_seen: false,
     inbound_receipt: false,
     enforce_session_limit: false,
 };
@@ -604,12 +604,15 @@ const PERSIST_AFTER_DECRYPT: PersistFlags = PersistFlags {
     enforce_session_limit: false,
 };
 const PERSIST_RESTORED_PEER: PersistFlags = PersistFlags {
-    mark_seen: true,
+    mark_seen: false,
     inbound_receipt: true,
     enforce_session_limit: false,
 };
 
-fn live_prekeys(account: &Account) -> (Vec<String>, Vec<String>) {
+/// Unpublished pubs still sitting on the Account. vodozemac 0.12.0 returns
+/// nothing here after `mark_keys_as_published`; durable tracking lives in
+/// `prekeys`, not this snapshot.
+fn unpublished_prekeys(account: &Account) -> (Vec<String>, Vec<String>) {
     let otks = account
         .one_time_keys()
         .into_values()
@@ -631,17 +634,6 @@ fn account_from_tx(
     match stored {
         Some(pickle) => restore_account(&pickle, pickle_key),
         None => restore_account(&persist_account(seed, pickle_key), pickle_key),
-    }
-}
-
-fn session_from_tx(
-    stored: Option<StoredSession>,
-    pickle_key: &[u8; 32],
-    seed_pickle: &str,
-) -> Result<Session, OlmError> {
-    match stored {
-        Some(row) => restore_session(&row.pickle, pickle_key),
-        None => restore_session(seed_pickle, pickle_key),
     }
 }
 
@@ -667,13 +659,13 @@ fn encrypt_persist(
             pickle_key,
             seed_account,
         )?;
-        let mut sess = session_from_tx(
-            store::load_session_on(tx, account_id, &session_id)?,
-            pickle_key,
-            &seed_session,
-        )?;
+        let mut sess = match store::load_session_on(tx, account_id, &session_id)? {
+            Some(row) => restore_session(&row.pickle, pickle_key)?,
+            None if flags.enforce_session_limit => restore_session(&seed_session, pickle_key)?,
+            None => return Err(OlmError::Store),
+        };
         let msg = encrypt_bound(&mut sess, sender, recipient, body)?;
-        let (otks, fallbacks) = live_prekeys(&account);
+        let (otks, fallbacks) = unpublished_prekeys(&account);
         let ed = peer.ed25519.to_base64();
         let curve = peer.curve25519.to_base64();
         persist_in_tx(
@@ -693,6 +685,7 @@ fn encrypt_persist(
                 seen_prekey_id: None,
                 live_otk_pubs: &otks,
                 live_fallback_pubs: &fallbacks,
+                consume_otk: false,
             },
         )?;
         Ok((msg, persist_session(&sess, pickle_key)))
@@ -717,20 +710,18 @@ fn decrypt_persist(
     expected_body: &[u8],
 ) -> Result<(), OlmError> {
     let session_id = session.session_id();
-    let seed_session = persist_session(session, pickle_key);
     let result = store.with_immediate(|tx| {
         let account = account_from_tx(
             store::load_account_on(tx, account_id)?,
             pickle_key,
             seed_account,
         )?;
-        let mut sess = session_from_tx(
-            store::load_session_on(tx, account_id, &session_id)?,
-            pickle_key,
-            &seed_session,
-        )?;
+        let mut sess = match store::load_session_on(tx, account_id, &session_id)? {
+            Some(row) => restore_session(&row.pickle, pickle_key)?,
+            None => return Err(OlmError::Store),
+        };
         decrypt_bound(&mut sess, message, sender, recipient, expected_body)?;
-        let (otks, fallbacks) = live_prekeys(&account);
+        let (otks, fallbacks) = unpublished_prekeys(&account);
         let ed = peer.ed25519.to_base64();
         let curve = peer.curve25519.to_base64();
         persist_in_tx(
@@ -750,6 +741,7 @@ fn decrypt_persist(
                 seen_prekey_id: None,
                 live_otk_pubs: &otks,
                 live_fallback_pubs: &fallbacks,
+                consume_otk: false,
             },
         )?;
         Ok(persist_session(&sess, pickle_key))
@@ -784,6 +776,7 @@ fn inbound_persist_op<'a>(
     seen_prekey_id: Option<&'a str>,
     live_otk_pubs: &'a [String],
     live_fallback_pubs: &'a [String],
+    consume_otk: bool,
 ) -> PersistOp<'a> {
     PersistOp {
         account_id,
@@ -800,6 +793,7 @@ fn inbound_persist_op<'a>(
         seen_prekey_id,
         live_otk_pubs,
         live_fallback_pubs,
+        consume_otk,
     }
 }
 
@@ -833,6 +827,7 @@ fn inbound_prekey(
         }
         let mut working =
             account_from_tx(store::load_account_on(tx, owner_id)?, pickle_key, account)?;
+        let (otks, fallbacks) = unpublished_prekeys(&working);
         if let Some(stored) = store::load_session_on(tx, owner_id, &session_id)? {
             if !stored_matches_sender(&stored, sender, owner_id) {
                 return Err(OlmError::IdentityMismatch);
@@ -843,7 +838,6 @@ fn inbound_prekey(
             let account_pickle = persist_account(&working, pickle_key);
             let session_pickle = persist_session(&session, pickle_key);
             let sid = session.session_id();
-            let (otks, fallbacks) = live_prekeys(&working);
             persist_in_tx(
                 tx,
                 &inbound_persist_op(
@@ -858,6 +852,7 @@ fn inbound_prekey(
                     Some(&prekey_id),
                     &otks,
                     &fallbacks,
+                    false,
                 ),
             )?;
             return Ok((session, persist_account(&working, pickle_key)));
@@ -881,7 +876,6 @@ fn inbound_prekey(
         let account_pickle = persist_account(&working, pickle_key);
         let session_pickle = persist_session(&session, pickle_key);
         let sid = session.session_id();
-        let (otks, fallbacks) = live_prekeys(&working);
         persist_in_tx(
             tx,
             &inbound_persist_op(
@@ -896,6 +890,7 @@ fn inbound_prekey(
                 Some(&prekey_id),
                 &otks,
                 &fallbacks,
+                true,
             ),
         )?;
         Ok((session, persist_account(&working, pickle_key)))
@@ -2296,7 +2291,7 @@ mod tests {
                 encrypt_bound(&mut alice_session, &alice_pin, &bob_pin, PROBE_A1).expect("enc");
             messages.push(prekey);
         }
-        let (live_otks, live_fbs) = live_prekeys(&bob);
+        let (live_otks, live_fbs) = unpublished_prekeys(&bob);
         let mut store = env.store;
         store
             .persist_account_keys(
@@ -2387,5 +2382,124 @@ mod tests {
         let replayed = inbound(&mut env, &mut bob, &alice_pin, &bob_pin, &prekey, PROBE_AF);
         assert!(matches!(replayed, Err(OlmError::Replay)));
         store::test_set_clock_skew(0);
+    }
+
+    #[test]
+    fn fallback_replay_rejected_after_keys_published_and_retention_window() {
+        let mut env = TestEnv::new();
+        let (alice, mut bob, alice_pin, bob_pin) = alice_and_bob();
+        let (fallback_id, fallback_key) = first_public_fallback(&bob).expect("fallback");
+        let fallback = verify_prekey(
+            &publish_prekey(&bob, ACCOUNT_BOB, &fallback_id, fallback_key, TYPE_FALLBACK).unwrap(),
+            &bob_pin,
+            TYPE_FALLBACK,
+        )
+        .unwrap();
+        let (otks, fbs) = unpublished_prekeys(&bob);
+        env.store
+            .persist_account_keys(
+                ACCOUNT_BOB,
+                &persist_account(&bob, &env.pickle_key),
+                &otks,
+                &fbs,
+            )
+            .expect("register prekeys");
+        bob.mark_keys_as_published();
+        assert!(bob.one_time_keys().is_empty());
+        assert!(bob.fallback_key().is_empty());
+        let (empty_otks, empty_fbs) = unpublished_prekeys(&bob);
+        env.store
+            .persist_account_keys(
+                ACCOUNT_BOB,
+                &persist_account(&bob, &env.pickle_key),
+                &empty_otks,
+                &empty_fbs,
+            )
+            .expect("persist published pickle");
+        assert!(
+            env.store.held_prekey_count(ACCOUNT_BOB).expect("held") >= 1,
+            "published keys must stay in prekeys"
+        );
+        let mut alice_session = alice
+            .create_outbound_session(SessionConfig::version_1(), bob_pin.curve25519, fallback.key)
+            .expect("outbound");
+        let prekey = encrypt_bound(&mut alice_session, &alice_pin, &bob_pin, PROBE_AF).expect("af");
+        let session_id = match &prekey {
+            OlmMessage::PreKey(p) => p.session_id(),
+            OlmMessage::Normal(_) => panic!("prekey"),
+        };
+        inbound(&mut env, &mut bob, &alice_pin, &bob_pin, &prekey, PROBE_AF).expect("first");
+        store::test_set_clock_skew(store::SEEN_RETENTION_SECS as i64 + 60);
+        env.store.prune_now().expect("prune");
+        assert!(
+            env.store.is_seen(&session_id).expect("kept"),
+            "anti-replay must survive publish + 7-day window while the fallback is still held"
+        );
+        env.store
+            .delete_session(ACCOUNT_BOB, &session_id)
+            .expect("drop session");
+        let replayed = inbound(&mut env, &mut bob, &alice_pin, &bob_pin, &prekey, PROBE_AF);
+        assert!(matches!(replayed, Err(OlmError::Replay)));
+        store::test_set_clock_skew(0);
+    }
+
+    #[test]
+    fn encrypt_decrypt_fail_when_session_missing_from_store() {
+        let mut env = TestEnv::new();
+        let (alice, mut bob, alice_pin, bob_pin) = alice_and_bob();
+        let (otk_id, otk_key) = first_public_otk(&bob).expect("otk");
+        let otk = verify_prekey(
+            &publish_prekey(&bob, ACCOUNT_BOB, &otk_id, otk_key, TYPE_OTK).unwrap(),
+            &bob_pin,
+            TYPE_OTK,
+        )
+        .unwrap();
+        let mut alice_session = alice
+            .create_outbound_session(SessionConfig::version_1(), bob_pin.curve25519, otk.key)
+            .expect("outbound");
+        let prekey = encrypt_bound(&mut alice_session, &alice_pin, &bob_pin, PROBE_A1).expect("a1");
+        let mut bob_session =
+            inbound(&mut env, &mut bob, &alice_pin, &bob_pin, &prekey, PROBE_A1).expect("inbound");
+        let sid = bob_session.session_id();
+        env.store
+            .delete_session(ACCOUNT_BOB, &sid)
+            .expect("drop session");
+        let encrypt_err = encrypt_persist(
+            &mut env.store,
+            &bob,
+            ACCOUNT_BOB,
+            &mut bob_session,
+            &alice_pin,
+            &env.pickle_key,
+            PERSIST_AFTER_REPLY,
+            &bob_pin,
+            &alice_pin,
+            PROBE_B1,
+        );
+        assert!(matches!(encrypt_err, Err(OlmError::Store)));
+        assert!(env
+            .store
+            .load_session(ACCOUNT_BOB, &sid)
+            .expect("load")
+            .is_none());
+        let decrypt_err = decrypt_persist(
+            &mut env.store,
+            &bob,
+            ACCOUNT_BOB,
+            &mut bob_session,
+            &alice_pin,
+            &env.pickle_key,
+            PERSIST_AFTER_DECRYPT,
+            &prekey,
+            &alice_pin,
+            &bob_pin,
+            PROBE_A1,
+        );
+        assert!(matches!(decrypt_err, Err(OlmError::Store)));
+        assert!(env
+            .store
+            .load_session(ACCOUNT_BOB, &sid)
+            .expect("load")
+            .is_none());
     }
 }

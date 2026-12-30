@@ -15,6 +15,15 @@ object ProbeCleanup {
     fun isLegacyOlmProbeName(name: String): Boolean = ProbeNames.isLegacyOlmProbeName(name)
 
     fun deleteLegacyOlmProbeFiles(dir: File) {
+        deleteLegacyOlmProbeFiles(dir) { file ->
+            AtomicFile(file).delete()
+            file.delete()
+            File(file.parentFile, "${file.name}.bak").delete()
+            File(file.parentFile, "${file.name}.new").delete()
+        }
+    }
+
+    internal fun deleteLegacyOlmProbeFiles(dir: File, deleteBase: (File) -> Unit) {
         if (!dir.isDirectory) {
             return
         }
@@ -27,9 +36,7 @@ object ProbeCleanup {
             bases.add(name.removeSuffix(".bak").removeSuffix(".new"))
         }
         for (base in bases) {
-            val file = File(dir, base)
-            AtomicFile(file).delete()
-            File(dir, "$base.new").delete()
+            deleteBase(File(dir, base))
             if (leftoverLegacyProbeFiles(dir, base).isNotEmpty()) {
                 throw StoreException.DeleteFailed()
             }
